@@ -94,12 +94,30 @@ enum ThumbnailGenerator {
         }
     }
 
+    /// The `thumbnail_b64` value for an image already on disk, or `nil` when it cannot be decoded.
+    ///
+    /// ImageIO reads the file itself, so a picture exported to disk (neutrino#318) is never
+    /// loaded whole to make its cover.
+    static func coverThumbnailBase64(forImageAt url: URL) -> String? {
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
+              let jpeg = jpegThumbnail(from: source) else {
+            logger.info("no thumbnail for the image at \(url.lastPathComponent, privacy: .public)")
+            return nil
+        }
+        return jpeg.base64EncodedString()
+    }
+
     /// Downscales `data` to a JPEG no larger than ``maxPixelSize`` on its longest edge.
     static func jpegThumbnail(for data: Data) -> Data? {
         let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
             return nil
         }
+        return jpegThumbnail(from: source)
+    }
+
+    private static func jpegThumbnail(from source: CGImageSource) -> Data? {
 
         let thumbnailOptions: [CFString: Any] = [
             // `…FromImageAlways` rather than `…IfAbsent`: a camera photo carries an embedded EXIF

@@ -1,9 +1,8 @@
 import Foundation
-// Only for the `Bytes` typealias on the unsealed DEK. The secretstream pull that used to live
-// here now runs in `SecretStreamCrypto` against the raw C API, because the Swift wrapper only
-// offers the one-shot whole-message form.
+// Only for the `Bytes` typealias on the unsealed DEK.
 import Sodium
 import os.log
+import NeutrinoCrypto
 
 // MARK: - DownloadError
 
@@ -80,13 +79,19 @@ enum DownloadError: LocalizedError {
 /// app reports as an uninformative generic failure. That is why materialization was capped at
 /// 64 MB.
 ///
-/// It is now streamed. `SecretStreamCrypto.decrypt(fileAt:to:key:)` reads the ciphertext from
-/// disk in 1 MiB chunks and writes plaintext straight out, verifying the Poly1305 MAC over the
-/// whole message before the result is allowed to exist. **Peak memory is the chunk size, not
-/// the file size** — a 4 GB file costs what a 4 MB one costs. Neither the ciphertext nor the
-/// plaintext is ever fully resident.
+/// It is now streamed, through the shared reader `DriveFileCrypto.decrypt(from:to:dek:)`, which
+/// opens every shape a file body is written in — NEB1 (what every client has written since
+/// neutrino#318's round 2b), the legacy Photos-chunked shape, and v0 — reading the ciphertext from
+/// disk and writing plaintext straight out. For a chunked body **peak memory is one chunk, not
+/// the file size**: a 4 GB file costs what a 4 MB one costs. A v0 body is one message and can
+/// only be authenticated whole.
 ///
-/// The decrypt fails closed: on a MAC mismatch the partial output is deleted and
+/// This used to call Drive's own `SecretStreamCrypto.decrypt(fileAt:to:key:)`, which reads v0
+/// only — so once the writers switched to NEB1, every newly uploaded file failed to open in the
+/// Files app. A body decrypt that is not the shared reader is how that happens; see
+/// `BodyDecryptGuardTests`.
+///
+/// The decrypt fails closed: a body that does not authenticate leaves no partial output, and
 /// `integrityCheckFailed` is thrown, so no caller can be handed unverified plaintext.
 ///
 /// `maxDecryptBytes` survives as a *prudence* guard rather than a memory ceiling — see
@@ -202,28 +207,15 @@ struct E2EEDownloader {
             throw DownloadError.fileWriteError(underlying: error)
         }
 
+        // The shared reader reports one failure for every cause — a body that does not
+        // authenticate, a truncated one, a key that is not this file's — and removes its partial
+        // output. All of them mean the bytes cannot be trusted, so all are an integrity failure.
         do {
-            try SecretStreamCrypto.decrypt(
-                fileAt: cipherURL,
-                to: tempURL,
-                key: dek,
-                progress: { fraction in progress?(0.7 + (fraction * 0.3)) }
-            )
-        } catch let error as SecretStreamError {
-            try? FileManager.default.removeItem(at: tempDir)
-            switch error {
-            case .authenticationFailed:
-                logger.error("download: INTEGRITY FAILURE for \(fileID, privacy: .public)")
-                throw DownloadError.integrityCheckFailed
-            case .ioError:
-                throw DownloadError.fileWriteError(underlying: error)
-            default:
-                logger.error("download: decrypt failed for \(fileID, privacy: .public): \(error, privacy: .public)")
-                throw DownloadError.decryptionFailed
-            }
+            try DriveFileCrypto.decrypt(from: cipherURL, to: tempURL, dek: dek)
         } catch {
+            logger.error("download: INTEGRITY FAILURE for \(fileID, privacy: .public)")
             try? FileManager.default.removeItem(at: tempDir)
-            throw DownloadError.fileWriteError(underlying: error)
+            throw DownloadError.integrityCheckFailed
         }
 
         progress?(1)

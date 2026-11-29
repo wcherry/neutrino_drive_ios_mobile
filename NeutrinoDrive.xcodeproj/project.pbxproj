@@ -70,6 +70,7 @@
 		4E915DFCBDADF5143D26CFB3 /* KeyRestorePromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7205AF2EEDD5C6C43AEA3B /* KeyRestorePromptView.swift */; };
 		4FD660612C2C448398F03C90 /* PhotoSyncQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77587DE1135BBDE2F75E650 /* PhotoSyncQueue.swift */; };
 		502EFD15A888392D30D39027 /* Sodium in Frameworks */ = {isa = PBXBuildFile; productRef = 35C2FC3A0993432DA00F0FC7 /* Sodium */; };
+		503C75B02526A54EBEA2B089 /* BodyDecryptGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EA6D1D87CEF2F4227225C26 /* BodyDecryptGuardTests.swift */; };
 		513BF32E8B0DB23D969F39E8 /* FavoritesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAFF80153F6588C47A7B5E10 /* FavoritesTests.swift */; };
 		51B2DD757EF565E94A7B7FEB /* E2EEDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441BE4AAD3CC7639AB23885B /* E2EEDownloader.swift */; };
 		51E2598785055B7BE1F9F517 /* DriveAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4BF259AF06C4C78A55DFD81 /* DriveAPIClient.swift */; };
@@ -167,6 +168,7 @@
 		C2BD79A9AC74C4C357351800 /* NeutrinoCrypto in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0423B0635905981DBB5C6A /* NeutrinoCrypto */; };
 		C2D794866113B21DED3C6A07 /* E2EEDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441BE4AAD3CC7639AB23885B /* E2EEDownloader.swift */; };
 		C407662AF07D27C4E04A1EF2 /* ShareLivePhotoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A915CFE2D81389AA61CB261 /* ShareLivePhotoTests.swift */; };
+		C7230DFE0F204471C53430C2 /* ProgressiveDecryptBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6893165AEB3A41E1E793080C /* ProgressiveDecryptBuffer.swift */; };
 		C72847BAAA67973088BB0CCE /* SearchIndexSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D7E829CE355529FD788F3A /* SearchIndexSnapshot.swift */; };
 		C823CEBBB11E783512FE5286 /* KeyImportServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9DB7865AEED70BD34195A9 /* KeyImportServiceTests.swift */; };
 		CE253EA5C208A2BAFA023848 /* OfflineFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C6D8A297D25380ECD262C81 /* OfflineFile.swift */; };
@@ -334,6 +336,7 @@
 		630C730986B97FEBB32C20EE /* ShareUploadCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareUploadCoordinatorTests.swift; sourceTree = "<group>"; };
 		67D7E829CE355529FD788F3A /* SearchIndexSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchIndexSnapshot.swift; sourceTree = "<group>"; };
 		67E4E60AD80C078A44ED9252 /* FileTypeIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTypeIcon.swift; sourceTree = "<group>"; };
+		6893165AEB3A41E1E793080C /* ProgressiveDecryptBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressiveDecryptBuffer.swift; sourceTree = "<group>"; };
 		69BA21EB1245B8848A89C2BF /* KeyQRDecryptServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyQRDecryptServiceTests.swift; sourceTree = "<group>"; };
 		6A582F8B0E924BC7F78C9733 /* PhotoSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSyncServiceTests.swift; sourceTree = "<group>"; };
 		6AA1F9E6C39B45D29C33EF1E /* PhotoDateRepairTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoDateRepairTests.swift; sourceTree = "<group>"; };
@@ -355,6 +358,7 @@
 		898ECC9ED926614156A2ACC7 /* FileProviderIdentifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileProviderIdentifier.swift; sourceTree = "<group>"; };
 		898FF3547ABC3544B6AB393B /* SmartOfflineSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartOfflineSyncTests.swift; sourceTree = "<group>"; };
 		8C34071C259B80445A15F5D3 /* SharedStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStorage.swift; sourceTree = "<group>"; };
+		8EA6D1D87CEF2F4227225C26 /* BodyDecryptGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyDecryptGuardTests.swift; sourceTree = "<group>"; };
 		90469D5CC989E615DE795823 /* OfflineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineView.swift; sourceTree = "<group>"; };
 		92A6A5039A254CCFF5EF859B /* QuotaServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaServiceTests.swift; sourceTree = "<group>"; };
 		92DB4C10254E37F3C8B82159 /* E2EEUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = E2EEUploader.swift; sourceTree = "<group>"; };
@@ -576,6 +580,7 @@
 				A0DD0CC75F24AA3893F6A505 /* PhotoUploadExtensionRegistration.swift */,
 				34C3A93D8F25B1F23794CE13 /* PhotoUploadExtensionRunner.swift */,
 				DBE23F1CD0975DE670E808B9 /* PickedMediaLoader.swift */,
+				6893165AEB3A41E1E793080C /* ProgressiveDecryptBuffer.swift */,
 				C346B842F6CCF727D2F047C7 /* QuotaService.swift */,
 				9B6A68F503777C7EA0DE23ED /* RecoveryKit.swift */,
 				9D218BBDBAB8CA89AA1DF5D3 /* SealedKeyCrypto.swift */,
@@ -656,6 +661,7 @@
 				2A8D2A6AC1A08A9C3B93BA3F /* AuthServiceTwoFactorTests.swift */,
 				3848E2E1A8F52106B1ECEB94 /* BackgroundTransferServiceTests.swift */,
 				0ED22D285A40B505185DC5F3 /* BiometricAuthServiceTests.swift */,
+				8EA6D1D87CEF2F4227225C26 /* BodyDecryptGuardTests.swift */,
 				A9480C877FBFE0369E618313 /* ChunkedUploadTests.swift */,
 				BF3B71550E5FBA5DB9F3D836 /* CompanionAppLauncherTests.swift */,
 				C969FFB3FA62D0C262DB6123 /* CompanionAppStoreTests.swift */,
@@ -989,6 +995,7 @@
 				21CB1A74E1D8AA900B212556 /* PhotoUploadExtensionRegistration.swift in Sources */,
 				0C998EB9542479520CBAC8B2 /* PhotoUploadExtensionRunner.swift in Sources */,
 				8DC1DF5434BF9E1E8F6F547D /* PickedMediaLoader.swift in Sources */,
+				C7230DFE0F204471C53430C2 /* ProgressiveDecryptBuffer.swift in Sources */,
 				71628740A2133116DD9C6CFB /* QuotaService.swift in Sources */,
 				EAE5682B2200BC87C4559F48 /* RecentsView.swift in Sources */,
 				107D71FEA1B2C652FF9ACEB9 /* RecoveryKit.swift in Sources */,
@@ -1074,6 +1081,7 @@
 				67946B0EEBBBDB5B54C80E4B /* AuthServiceTwoFactorTests.swift in Sources */,
 				73594E9C32767E462481C066 /* BackgroundTransferServiceTests.swift in Sources */,
 				28FBB92B6226CFD82A3B4D89 /* BiometricAuthServiceTests.swift in Sources */,
+				503C75B02526A54EBEA2B089 /* BodyDecryptGuardTests.swift in Sources */,
 				894F855F3400A0401B4C638E /* ChunkedUploadTests.swift in Sources */,
 				752C8A571CEFD432124CE0FA /* CompanionAppLauncherTests.swift in Sources */,
 				05C7048BDC7F5DBCF4233127 /* CompanionAppStoreTests.swift in Sources */,

@@ -1,5 +1,6 @@
 import XCTest
 import Sodium
+import NeutrinoCrypto
 @testable import NeutrinoDrive
 
 /// Tests for the ranged-fetch half of large-file streaming.
@@ -100,9 +101,11 @@ final class EncryptedMediaStreamTests: XCTestCase {
 
         XCTAssertEqual(metadata.plaintextLength, 5000)
         XCTAssertEqual(metadata.ciphertextLength, Int64(blob.count))
-        // Exactly one request, for exactly the 24 header bytes — preparing a stream must not
-        // cost a whole-file fetch, which is the entire point of the feature.
-        XCTAssertEqual(recorder.headers, ["bytes=0-23"])
+        // Exactly one request, for the first 44 bytes (enough to recognise a NEB1 header) —
+        // preparing a stream must not cost a whole-file fetch, which is the point of the feature.
+        // A body this small cannot be Photos-chunked, so there is no probe either.
+        XCTAssertEqual(recorder.headers, ["bytes=0-43"])
+        XCTAssertFalse(stream.isProgressive)
     }
 
     func test_prepare_throwsWhenServerIgnoresRange() async throws {
@@ -188,7 +191,7 @@ final class EncryptedMediaStreamTests: XCTestCase {
 
         // Body starts at blob byte 25. Plaintext 100 aligns down to 64 → 25+64 = 89.
         // Plaintext end 150 → 25+150 = 175, inclusive upper bound 174.
-        XCTAssertEqual(recorder.headers, ["bytes=0-23", "bytes=89-174"])
+        XCTAssertEqual(recorder.headers, ["bytes=0-43", "bytes=89-174"])
     }
 
     /// AVFoundation routinely asks for more than remains; a short answer is correct, an error
@@ -257,6 +260,173 @@ final class EncryptedMediaStreamTests: XCTestCase {
             guard case .shortRead = (error as? MediaStreamError) else {
                 return XCTFail("expected shortRead, got \(error)")
             }
+        }
+    }
+
+    // MARK: - Progressive playback (NEB1 and Photos-chunked)
+
+    private func pattern(_ count: Int) -> Data {
+        Data((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
+    }
+
+    /// A Photos-chunked body as Neutrino Photos wrote large originals: one secretstream, 1 MiB
+    /// messages, the last tagged FINAL — no header of its own to say so.
+    private func photosChunked(_ plaintext: Data, key: [UInt8]) throws -> Data {
+        let push = try XCTUnwrap(sodium.secretStream.xchacha20poly1305.initPush(secretKey: key))
+        var out = Data(push.header())
+        let size = DriveFileCrypto.photosChunkSize
+        var offset = 0
+        while offset < plaintext.count {
+            let end = min(plaintext.count, offset + size)
+            let tag: SecretStream.XChaCha20Poly1305.Tag = end == plaintext.count ? .FINAL : .MESSAGE
+            out.append(contentsOf: try XCTUnwrap(push.push(message: Array(plaintext[offset..<end]), tag: tag)))
+            offset = end
+        }
+        return out
+    }
+
+    func test_aNEB1BodyPlaysProgressivelyAndEveryRangeDecrypts() async throws {
+        let plaintext = pattern(50_000)
+        let key = DriveFileCrypto.newDEK()
+        let blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096)
+        serve(blob)
+
+        let stream = makeStream(key: key)
+        let metadata = try await stream.prepare()
+        XCTAssertTrue(stream.isProgressive)
+        XCTAssertEqual(metadata.plaintextLength, 50_000)
+        XCTAssertEqual(metadata.ciphertextLength, Int64(blob.count))
+
+        for (offset, length) in [(0, 100), (4095, 2), (10_000, 20_000), (49_999, 1), (49_000, 5_000)] {
+            let got = try await stream.read(plaintextOffset: Int64(offset), length: Int64(length))
+            let end = min(plaintext.count, offset + length)
+            XCTAssertEqual(got, plaintext.subdata(in: offset..<end), "range \(offset)+\(length)")
+        }
+        await stream.close()
+    }
+
+    func test_theLoaderReadServesWhatHasArrivedAPieceAtATime() async throws {
+        let plaintext = pattern(30_000)
+        let key = DriveFileCrypto.newDEK()
+        serve(try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096))
+
+        let stream = makeStream(key: key)
+        try await stream.prepare()
+        // What the resource loader does for an open-ended request: pieces until the end.
+        var assembled = Data()
+        while true {
+            let piece = try await stream.readAvailable(from: Int64(assembled.count), upTo: .max)
+            if piece.isEmpty { break }
+            XCTAssertLessThanOrEqual(Int64(piece.count), EncryptedMediaStream.maxPieceBytes)
+            assembled.append(piece)
+        }
+        XCTAssertEqual(assembled, plaintext)
+        await stream.close()
+    }
+
+    func test_aTamperedNEB1BodyIsNeverServed() async throws {
+        let plaintext = pattern(20_000)
+        let key = DriveFileCrypto.newDEK()
+        var blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096)
+        // A byte in the third chunk: the first two are fine, the third must not come out.
+        blob[44 + 2 * (4096 + 17) + 100] ^= 0x01
+        serve(blob)
+
+        let stream = makeStream(key: key)
+        try await stream.prepare()
+        let first = try await stream.read(plaintextOffset: 0, length: 4096)
+        XCTAssertEqual(first, plaintext.prefix(4096))
+        do {
+            _ = try await stream.read(plaintextOffset: 2 * 4096, length: 10)
+            XCTFail("expected integrityCheckFailed")
+        } catch {
+            XCTAssertEqual(error as? MediaStreamError, .integrityCheckFailed)
+        }
+        await stream.close()
+    }
+
+    func test_aNEB1BodyCutShortFailsInsteadOfPlayingTheStart() async throws {
+        let plaintext = pattern(20_000)
+        let key = DriveFileCrypto.newDEK()
+        let blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096)
+        // The server claims the full size, then delivers short.
+        MockURLProtocol.requestHandler = { request in
+            let spec = request.value(forHTTPHeaderField: "Range")!.replacingOccurrences(of: "bytes=", with: "")
+            let parts = spec.split(separator: "-")
+            let lower = Int(parts[0])!, upper = Int(parts[1])!
+            var slice = blob.subdata(in: lower..<min(upper + 1, blob.count))
+            if lower > 0 || upper > 43 { slice = slice.dropLast(30) }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 206, httpVersion: nil,
+                                           headerFields: ["Content-Range": "bytes \(lower)-\(upper)/\(blob.count)"])!
+            return (response, slice)
+        }
+        let stream = makeStream(key: key)
+        try await stream.prepare()
+        do {
+            _ = try await stream.read(plaintextOffset: 19_000, length: 1000)
+            XCTFail("expected a failure")
+        } catch {
+            guard case .shortRead = (error as? MediaStreamError) else {
+                return XCTFail("expected shortRead, got \(error)")
+            }
+        }
+        await stream.close()
+    }
+
+    func test_aLegacyPhotosChunkedBodyPlaysProgressivelyToo() async throws {
+        // Larger than one 1 MiB chunk, so the probe can tell it from v0.
+        let plaintext = pattern(DriveFileCrypto.photosChunkSize + 300_000)
+        let key = DriveFileCrypto.newDEK()
+        serve(try photosChunked(plaintext, key: key))
+
+        let stream = makeStream(key: key)
+        let metadata = try await stream.prepare()
+        XCTAssertTrue(stream.isProgressive)
+        XCTAssertEqual(metadata.plaintextLength, Int64(plaintext.count))
+        let tail = try await stream.read(plaintextOffset: Int64(plaintext.count - 1000), length: 1000)
+        XCTAssertEqual(tail, plaintext.suffix(1000))
+        await stream.close()
+    }
+
+    func test_aLargeV0BodyIsProbedAndStillStreamsByRandomAccess() async throws {
+        let plaintext = pattern(DriveFileCrypto.photosChunkSize + 300_000)
+        let (blob, key) = try encrypt(plaintext)
+        let recorder = RangeRecorder()
+        serve(blob, capturing: recorder)
+
+        let stream = makeStream(key: key)
+        try await stream.prepare()
+        XCTAssertFalse(stream.isProgressive)
+        // The head, then the 1 MiB probe that rules out Photos-chunked.
+        XCTAssertEqual(recorder.headers, ["bytes=0-43", "bytes=0-\(24 + (1 << 20) + 17 - 1)"])
+        let got = try await stream.read(plaintextOffset: 1_200_000, length: 500)
+        XCTAssertEqual(got, plaintext.subdata(in: 1_200_000..<1_200_500))
+    }
+
+    func test_closingStopsTheDownloadAndFailsAWaitingRead() async throws {
+        let plaintext = pattern(20_000)
+        let key = DriveFileCrypto.newDEK()
+        let blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096)
+        // Answer the head, then hold every body request back so a read has to wait.
+        MockURLProtocol.requestHandler = { request in
+            let spec = request.value(forHTTPHeaderField: "Range")!.replacingOccurrences(of: "bytes=", with: "")
+            let parts = spec.split(separator: "-")
+            let lower = Int(parts[0])!, upper = Int(parts[1])!
+            if upper > 43 { Thread.sleep(forTimeInterval: 2) }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 206, httpVersion: nil,
+                                           headerFields: ["Content-Range": "bytes \(lower)-\(upper)/\(blob.count)"])!
+            return (response, blob.subdata(in: lower..<min(upper + 1, blob.count)))
+        }
+        let stream = makeStream(key: key)
+        try await stream.prepare()
+        let waiting = Task { try await stream.read(plaintextOffset: 0, length: 10) }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        await stream.close()
+        do {
+            _ = try await waiting.value
+            XCTFail("expected cancelled")
+        } catch {
+            XCTAssertEqual(error as? MediaStreamError, .cancelled)
         }
     }
 

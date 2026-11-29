@@ -1,4 +1,6 @@
 import Foundation
+import Sodium
+import NeutrinoCrypto
 import os.log
 
 // MARK: - MediaStreamError
@@ -14,6 +16,10 @@ enum MediaStreamError: LocalizedError, Equatable {
     case shortRead(expected: Int, got: Int)
     case networkError(String)
     case notPrepared
+    /// A chunk of a chunked body did not authenticate, or the body stopped short of its end.
+    case integrityCheckFailed
+    /// Playback ended while a read was still waiting for the download.
+    case cancelled
 
     var errorDescription: String? {
         switch self {
@@ -31,6 +37,9 @@ enum MediaStreamError: LocalizedError, Equatable {
             return "The server returned \(g) bytes where \(e) were requested."
         case .networkError(let m): return "A network error occurred: \(m)"
         case .notPrepared:         return "Internal error: the media stream was not prepared."
+        case .integrityCheckFailed:
+            return "This file could not be verified, so it was not played. It may be damaged."
+        case .cancelled:           return "Playback was stopped."
         }
     }
 }
@@ -39,6 +48,20 @@ enum MediaStreamError: LocalizedError, Equatable {
 
 /// Fetches and decrypts **byte ranges** of an E2EE file on demand, so video and audio can play
 /// without downloading and decrypting the whole thing first.
+///
+/// # Two shapes, two ways of reading
+///
+/// What a body can offer depends on how it was written (neutrino#318):
+/// - **v0**, one secretstream push — everything the web wrote before NEB1. Randomly addressable,
+///   as below, and **unauthenticated**.
+/// - **NEB1**, and the legacy **Photos-chunked** shape — every upload since #318's round 2b, and
+///   Neutrino Photos' large originals. Chunked, so each chunk is authenticated, but chained, so
+///   it can only be read front to back. These play **progressively** through
+///   `ProgressiveDecryptBuffer`: the body downloads in order and a range is served once the
+///   download has reached it. Every byte served is authenticated.
+///
+/// ``prepare()`` tells them apart from the body's first bytes. The rest of this comment is about
+/// the v0 path.
 ///
 /// This is the piece that makes `mvp.md`'s "Large File Streaming" possible at all. See
 /// `SecretStreamCrypto` for the finding that permits it: the stored format is a single
@@ -79,9 +102,10 @@ enum MediaStreamError: LocalizedError, Equatable {
 /// A deployment unwilling to accept that should set `FeatureFlags.largeFileStreaming = false`,
 /// which restores full-download playback with full authentication.
 ///
-/// Closing the gap properly needs a **chunked** secretstream — many independently authenticated
-/// messages — which is a wire-format change requiring backend and web agreement, and is
-/// recorded as a follow-up rather than attempted here.
+/// Closing the gap needed a **chunked** body — many separately authenticated messages — and that
+/// is what NEB1 is (neutrino#318). Every client writes NEB1 now, so this unauthenticated path is
+/// only taken for v0 bodies written before it; a NEB1 body plays progressively and is verified
+/// chunk by chunk.
 final class EncryptedMediaStream {
 
     // MARK: - Metadata
@@ -102,8 +126,26 @@ final class EncryptedMediaStream {
     private let token: String
     private let dek: [UInt8]
 
-    private var reader: SecretStreamCrypto.RandomAccessReader?
+    /// How this body is read, once ``prepare()`` has looked at it.
+    private enum Mode {
+        /// v0: any range, fetched and decrypted on demand, unauthenticated.
+        case randomAccess(SecretStreamCrypto.RandomAccessReader)
+        /// NEB1 or Photos-chunked: downloaded in order, served as it arrives, authenticated.
+        case progressive(ProgressiveDecryptBuffer)
+    }
+
+    private var mode: Mode?
     private(set) var metadata: Metadata?
+
+    /// The most plaintext handed over in one piece by ``readAvailable(from:upTo:)``, so an
+    /// open-ended request from the player never becomes one allocation the size of the film.
+    static let maxPieceBytes: Int64 = 4 << 20
+
+    /// Whether this body plays progressively (chunked) rather than by random access (v0).
+    var isProgressive: Bool {
+        if case .progressive = mode { return true }
+        return false
+    }
 
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "NeutrinoDrive",
                                 category: "EncryptedMediaStream")
@@ -124,30 +166,55 @@ final class EncryptedMediaStream {
 
     // MARK: - Prepare
 
-    /// Fetches the 24-byte secretstream header and learns the total size, in **one** ranged
-    /// request. The total comes from `Content-Range`'s `/total` field rather than a separate
-    /// metadata call, so preparing a stream costs a single round trip of 24 bytes.
+    /// Fetches the body's first 44 bytes and learns the total size, in **one** ranged request,
+    /// and decides from them how the body is read. The total comes from `Content-Range`'s
+    /// `/total` field rather than a separate metadata call.
+    ///
+    /// - A NEB1 header starts progressive playback.
+    /// - Anything else is a single secretstream header — v0, or the legacy Photos-chunked shape,
+    ///   which starts the same way. Those two are told apart by authenticating the first 1 MiB as
+    ///   a chunk of its own (`ChunkedStreamDecryptor.isPhotosChunked`), which costs one more
+    ///   request on a large v0 body; a Photos body then plays progressively too.
+    /// - A v0 body is set up for random access, exactly as before.
     @discardableResult
     func prepare() async throws -> Metadata {
-        let headerRange: Range<Int64> = 0..<Int64(SecretStreamCrypto.headerBytes)
-        let (headerData, totalBytes) = try await fetchRange(headerRange)
+        let headRange: Range<Int64> = 0..<Int64(DriveFileCrypto.neb1HeaderBytes)
+        let (head, totalBytes) = try await fetchRange(headRange)
 
-        guard headerData.count == SecretStreamCrypto.headerBytes else {
-            throw MediaStreamError.shortRead(expected: SecretStreamCrypto.headerBytes,
-                                             got: headerData.count)
+        if let decryptor = DriveFileCrypto.ChunkedStreamDecryptor(
+            head: Bytes(head), totalLength: Int(totalBytes), dek: dek) {
+            return try await startProgressive(decryptor, totalBytes: totalBytes)
         }
+        let photosProbe = Int64(DriveFileCrypto.headerBytes + DriveFileCrypto.photosChunkSize
+                                + DriveFileCrypto.chunkOverheadBytes)
+        if totalBytes > photosProbe {
+            let (prefix, _) = try await fetchRange(0..<photosProbe)
+            if DriveFileCrypto.ChunkedStreamDecryptor.isPhotosChunked(
+                prefix: Bytes(prefix), totalLength: Int(totalBytes), dek: dek),
+               let decryptor = DriveFileCrypto.ChunkedStreamDecryptor(
+                head: Bytes(prefix), totalLength: Int(totalBytes), dek: dek,
+                photosChunkSize: DriveFileCrypto.photosChunkSize) {
+                return try await startProgressive(decryptor, totalBytes: totalBytes)
+            }
+        }
+
+        guard head.count >= SecretStreamCrypto.headerBytes else {
+            throw MediaStreamError.shortRead(expected: SecretStreamCrypto.headerBytes,
+                                             got: head.count)
+        }
+        let headerData = head.prefix(SecretStreamCrypto.headerBytes)
         guard let plaintextLength = SecretStreamCrypto.plaintextLength(forCiphertextBytes: totalBytes) else {
             throw MediaStreamError.ciphertextTooShort(bytes: totalBytes)
         }
 
         do {
-            reader = try SecretStreamCrypto.RandomAccessReader(
+            mode = .randomAccess(try SecretStreamCrypto.RandomAccessReader(
                 header: [UInt8](headerData),
                 key: dek,
                 plaintextLength: plaintextLength,
                 // Stated explicitly at the call site, which is the point of the parameter.
                 acknowledgingLackOfAuthentication: true
-            )
+            ))
         } catch {
             throw MediaStreamError.noEncryptionKey
         }
@@ -158,6 +225,29 @@ final class EncryptedMediaStream {
         return meta
     }
 
+    private func startProgressive(_ decryptor: DriveFileCrypto.ChunkedStreamDecryptor,
+                                  totalBytes: Int64) async throws -> Metadata {
+        // Weak: the buffer lives as long as this stream, and a strong capture would keep both
+        // alive — and the download running — after playback has let go of them.
+        let buffer = try ProgressiveDecryptBuffer(
+            decryptor: decryptor, ciphertextLength: totalBytes,
+            fetch: { [weak self] range in
+                guard let self else { throw MediaStreamError.cancelled }
+                return try await self.fetchRange(range).0
+            })
+        mode = .progressive(buffer)
+        let meta = Metadata(plaintextLength: buffer.plaintextLength, ciphertextLength: totalBytes)
+        metadata = meta
+        await buffer.start()
+        logger.debug("prepared \(self.fileID, privacy: .public) for progressive playback: \(meta.plaintextLength) plaintext bytes")
+        return meta
+    }
+
+    /// Stops a progressive download and deletes what it decrypted. Nothing to do for v0.
+    func close() async {
+        if case .progressive(let buffer) = mode { await buffer.close() }
+    }
+
     // MARK: - Read
 
     /// Decrypted plaintext for `length` bytes starting at `offset`.
@@ -165,8 +255,16 @@ final class EncryptedMediaStream {
     /// Clamps to the end of the file rather than failing, because AVFoundation routinely asks
     /// for more than remains and expects a short answer, not an error.
     func read(plaintextOffset offset: Int64, length: Int64) async throws -> Data {
-        guard let reader, let metadata else { throw MediaStreamError.notPrepared }
+        guard let mode, let metadata else { throw MediaStreamError.notPrepared }
         guard offset >= 0, offset < metadata.plaintextLength, length > 0 else { return Data() }
+        let reader: SecretStreamCrypto.RandomAccessReader
+        switch mode {
+        case .progressive(let buffer):
+            // Waits for the download to reach the end of the range.
+            return try await buffer.read(offset: offset, length: length)
+        case .randomAccess(let randomAccess):
+            reader = randomAccess
+        }
 
         let clamped = min(length, metadata.plaintextLength - offset)
         let (range, discard) = try reader.ciphertextRange(forPlaintextOffset: offset,
@@ -182,6 +280,22 @@ final class EncryptedMediaStream {
         return try reader.decrypt(bodySlice: slice,
                                   atAlignedPlaintextOffset: alignedOffset,
                                   discardPrefix: discard)
+    }
+
+    /// The next piece of plaintext from `offset`, up to `end` (clamped to the end of the file)
+    /// and at most ``maxPieceBytes``: what the resource loader hands the player one piece at a
+    /// time. Progressive playback answers with whatever the download has reached, waiting only
+    /// for the first byte; v0 fetches and decrypts the piece. Empty at the end of the file.
+    func readAvailable(from offset: Int64, upTo end: Int64) async throws -> Data {
+        guard let mode, let metadata else { throw MediaStreamError.notPrepared }
+        let end = min(end, metadata.plaintextLength)
+        guard offset >= 0, offset < end else { return Data() }
+        switch mode {
+        case .progressive(let buffer):
+            return try await buffer.readAvailable(from: offset, upTo: end, maxLength: Self.maxPieceBytes)
+        case .randomAccess:
+            return try await read(plaintextOffset: offset, length: min(end - offset, Self.maxPieceBytes))
+        }
     }
 
     // MARK: - Networking
