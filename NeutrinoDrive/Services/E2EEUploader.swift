@@ -778,8 +778,9 @@ struct E2EEUploader {
         }
     }
 
-    /// The cover for an upload whose caller made none: from the bytes for a picture, from the file
-    /// for a movie. A large file that is not a movie gets none rather than being read whole.
+    /// The cover for an upload whose caller made none: from the bytes for an in-memory source, and
+    /// from the file itself for a movie or picture on disk. A large file that is neither gets none
+    /// rather than being read whole.
     static func coverThumbnail(of source: PlaintextSource, mimeType: String) async -> String? {
         switch source {
         case .data(let data):
@@ -787,6 +788,9 @@ struct E2EEUploader {
         case .file(let url):
             if mimeType.hasPrefix("video/") {
                 return await ThumbnailGenerator.coverThumbnailBase64(forVideoAt: url)
+            }
+            if mimeType.hasPrefix("image/") {
+                return ThumbnailGenerator.coverThumbnailBase64(forImageAt: url)
             }
             guard source.byteCount <= 64 * 1024 * 1024, let data = try? source.loadData() else { return nil }
             return await ThumbnailGenerator.coverThumbnailBase64(for: data, mimeType: mimeType)

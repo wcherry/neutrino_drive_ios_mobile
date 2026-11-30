@@ -17,8 +17,13 @@ import os.log
 /// `AVAssetResourceLoaderDelegate` cannot be driven from XCTest without a real `AVPlayer`
 /// decoding real media, which is a runtime check rather than a unit test.
 ///
-/// **The bytes this serves are unauthenticated.** See `EncryptedMediaStream` for why, and for
-/// the scope rule that keeps the exposure to transient playback.
+/// **For a v0 body the bytes this serves are unauthenticated.** See `EncryptedMediaStream` for
+/// why, and for the scope rule that keeps the exposure to transient playback. A NEB1 or
+/// Photos-chunked body plays progressively, and everything served from it is authenticated.
+///
+/// A request is answered a piece at a time: progressive playback hands over whatever the download
+/// has reached and keeps going until the request is met, so the player can start on the first
+/// frames while the rest is still arriving.
 final class EncryptedMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
 
     /// The scheme that makes AVFoundation delegate to us instead of loading the URL itself.
@@ -70,8 +75,9 @@ final class EncryptedMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegat
             }
             info.contentType = contentType
             info.contentLength = metadata.plaintextLength
-            // The claim that lets the player seek at all. It is true because the secretstream
-            // body is counter-mode and therefore randomly addressable — see SecretStreamCrypto.
+            // The claim that lets the player seek at all. True for v0 because its body is
+            // counter-mode and so randomly addressable (see SecretStreamCrypto), and true for a
+            // chunked body because any range is answered once the download reaches it.
             info.isByteRangeAccessSupported = true
         }
 
@@ -80,20 +86,29 @@ final class EncryptedMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegat
             return true
         }
 
-        // `requestedLength` is capped for an open-ended request; `currentOffset` accounts for
-        // bytes already handed over if AVFoundation is resuming a partially-served request.
-        let offset = dataRequest.currentOffset
-        let remaining = dataRequest.requestedOffset + Int64(dataRequest.requestedLength) - offset
-        guard remaining > 0 else {
+        // `currentOffset` accounts for bytes already handed over if AVFoundation is resuming a
+        // partially-served request. An open-ended request runs to the end of the file, which
+        // `readAvailable` clamps to.
+        let start = dataRequest.currentOffset
+        let end = dataRequest.requestsAllDataToEndOfResource
+            ? Int64.max
+            : dataRequest.requestedOffset + Int64(dataRequest.requestedLength)
+        guard end > start else {
             loadingRequest.finishLoading()
             return true
         }
 
         Task { [stream, logger] in
+            var offset = start
             do {
-                let data = try await stream.read(plaintextOffset: offset, length: remaining)
+                while offset < end {
+                    let data = try await stream.readAvailable(from: offset, upTo: end)
+                    if data.isEmpty { break }   // the end of the file
+                    guard !loadingRequest.isCancelled else { return }
+                    dataRequest.respond(with: data)
+                    offset += Int64(data.count)
+                }
                 guard !loadingRequest.isCancelled else { return }
-                dataRequest.respond(with: data)
                 loadingRequest.finishLoading()
             } catch {
                 logger.error("range read failed at \(offset): \(error, privacy: .public)")
@@ -106,7 +121,12 @@ final class EncryptedMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegat
 
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                         didCancel loadingRequest: AVAssetResourceLoadingRequest) {
-        // The in-flight Task checks `isCancelled` before responding; nothing else to unwind.
+        // The in-flight Task checks `isCancelled` before each piece; nothing else to unwind.
+    }
+
+    /// Ends playback: stops a progressive download and deletes what it decrypted.
+    func close() {
+        Task { [stream] in await stream.close() }
     }
 }
 
@@ -204,8 +224,9 @@ final class StreamingPlaybackService: ObservableObject {
         return item
     }
 
-    /// Drops the retained delegate once playback is over.
+    /// Drops the retained delegate once playback is over, stopping a progressive download and
+    /// deleting the plaintext it wrote.
     func release(item: AVPlayerItem) {
-        activeLoaders.removeValue(forKey: ObjectIdentifier(item))
+        activeLoaders.removeValue(forKey: ObjectIdentifier(item))?.close()
     }
 }

@@ -59,9 +59,10 @@ extension PhotoAssetExporting {
 }
 
 struct PhotoExport {
-    /// The plaintext: in memory for a picture, on disk for a movie, which can run to gigabytes
-    /// and is encrypted from the file a chunk at a time (neutrino#318). A `.file` is a temporary
-    /// file this export owns; whoever consumes it calls ``discard()``.
+    /// The plaintext. Exports from the photo library are on disk, pictures and movies alike, and
+    /// are encrypted from the file a chunk at a time (neutrino#318); `.data` remains for test fakes
+    /// and in-memory callers. A `.file` is a temporary file this export owns; whoever consumes it
+    /// calls ``discard()``.
     let body: PlaintextSource
     let fileName: String
     let mimeType: String
@@ -125,10 +126,10 @@ enum PhotoExportError: LocalizedError {
 
 // MARK: - PHKitAssetExporter
 
-/// Production `PhotoAssetExporting`. Images export via `requestImageDataAndOrientation`
-/// (current/edited rendition, original bytes — no transcoding). Videos export via
-/// `PHAssetResourceManager.writeData(for:toFile:)` to a temp file, never held in memory, and are
-/// handed over as that file. A Live Photo's still comes from `exportData`, and its
+/// Production `PhotoAssetExporting`. Pictures and videos both export via
+/// `PHAssetResourceManager.writeData(for:toFile:)` to a temp file — the current (edited) rendition
+/// when there is one, original bytes, no transcoding — never held in memory, and are handed over
+/// as that file, which the uploader encrypts a chunk at a time (neutrino#318). A Live Photo's still comes from `exportData`, and its
 /// paired video from ``exportPairedVideo(for:networkAccessAllowed:)`` as a separate upload.
 final class PHKitAssetExporter: PhotoAssetExporting {
 
@@ -154,34 +155,32 @@ final class PHKitAssetExporter: PhotoAssetExporting {
     private func exportImage(asset: PHAsset, networkAccessAllowed: Bool) async throws -> PhotoExport {
         let resources = PHAssetResource.assetResources(for: asset)
         let primary = resources.first(where: { $0.type == .photo }) ?? resources.first
-        let fallbackName = Self.fallbackFileName(for: asset, ext: "jpg")
-
-        return try await withCheckedThrowingContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.version = .current
-            options.isNetworkAccessAllowed = networkAccessAllowed
-            options.deliveryMode = .highQualityFormat
-            options.isSynchronous = false
-
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, dataUTI, _, info in
-                if let error = info?[PHImageErrorKey] as? Error {
-                    continuation.resume(throwing: Self.isNetworkRequired(error) ? PhotoExportError.notDownloaded : error)
-                    return
-                }
-                guard let data else {
-                    // Without network access an iCloud-only original comes back as no data,
-                    // flagged in the info dictionary rather than as an error.
-                    let inCloud = (info?[PHImageResultIsInCloudKey] as? Bool) ?? false
-                    continuation.resume(throwing: inCloud && !networkAccessAllowed
-                                        ? PhotoExportError.notDownloaded
-                                        : PhotoExportError.exportFailed)
-                    return
-                }
-                let mimeType = dataUTI.flatMap { UTType($0)?.preferredMIMEType } ?? "image/jpeg"
-                let fileName = primary?.originalFilename ?? fallbackName
-                continuation.resume(returning: PhotoExport(data: data, fileName: fileName, mimeType: mimeType))
-            }
+        guard let rendition = Self.currentPhotoResource(in: resources) else {
+            throw PhotoExportError.exportFailed
         }
+        // Named after the original, as it always was: `PHKitAssetMetadataProvider` matches files
+        // back to assets by exactly this name, whichever rendition went up.
+        let fileName = primary?.originalFilename ?? Self.fallbackFileName(for: asset, ext: "jpg")
+        let mimeType = UTType(rendition.uniformTypeIdentifier)?.preferredMIMEType ?? "image/jpeg"
+
+        // Written to disk rather than requested as `Data` (neutrino#318): the uploader encrypts a
+        // file a chunk at a time straight into the request body, so a 48 MP ProRAW still costs
+        // about one chunk of memory instead of the whole picture plus its ciphertext.
+        let tempURL = try await write(rendition, named: rendition.originalFilename,
+                                      networkAccessAllowed: networkAccessAllowed)
+        // From the file, which ImageIO decodes without loading the full picture.
+        let thumbnailBase64 = ThumbnailGenerator.coverThumbnailBase64(forImageAt: tempURL)
+        return PhotoExport(body: .file(tempURL), fileName: fileName, mimeType: mimeType,
+                           thumbnailBase64: thumbnailBase64)
+    }
+
+    /// The picture to upload: the edited rendition when there is one, so what goes up is what the
+    /// user sees in Photos (`version = .current`, as the in-memory export used to ask for), and
+    /// otherwise the original. The same rule ``pairedVideoResource(for:)`` follows for the clip.
+    static func currentPhotoResource(in resources: [PHAssetResource]) -> PHAssetResource? {
+        resources.first(where: { $0.type == .fullSizePhoto })
+            ?? resources.first(where: { $0.type == .photo })
+            ?? resources.first
     }
 
     // MARK: - Videos
@@ -247,14 +246,28 @@ final class PHKitAssetExporter: PhotoAssetExporting {
 
     // MARK: - Movies
 
-    /// Writes `resource` to a temp file, takes a cover from it, and reads it back.
+    /// Writes `resource` to a temp file, takes a cover from it, and hands it over on disk.
     private func exportMovie(_ resource: PHAssetResource, fileName: String,
                              networkAccessAllowed: Bool) async throws -> PhotoExport {
         let mimeType = UTType(resource.uniformTypeIdentifier)?.preferredMIMEType ?? "video/quicktime"
+        let tempURL = try await write(resource, named: fileName, networkAccessAllowed: networkAccessAllowed)
 
+        // Taken here, from the file: `AVFoundation` reads poster frames from files, and the
+        // uploader never sees the clip as anything else.
+        let thumbnailBase64 = await ThumbnailGenerator.coverThumbnailBase64(forVideoAt: tempURL)
+        // Handed over on disk, never read back into memory: the uploader encrypts it a chunk at a
+        // time straight into the request body (neutrino#318), and discards it after.
+        return PhotoExport(body: .file(tempURL), fileName: fileName, mimeType: mimeType,
+                           thumbnailBase64: thumbnailBase64)
+    }
+
+    /// Writes `resource` byte for byte to a new temp file, keeping `name`'s extension, and returns
+    /// it. The caller owns the file (``PhotoExport/discard()``).
+    private func write(_ resource: PHAssetResource, named name: String,
+                       networkAccessAllowed: Bool) async throws -> URL {
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension((fileName as NSString).pathExtension)
+            .appendingPathExtension((name as NSString).pathExtension)
 
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = networkAccessAllowed
@@ -268,14 +281,7 @@ final class PHKitAssetExporter: PhotoAssetExporting {
                 }
             }
         }
-
-        // Taken here, from the file: `AVFoundation` reads poster frames from files, and the
-        // uploader never sees the clip as anything else.
-        let thumbnailBase64 = await ThumbnailGenerator.coverThumbnailBase64(forVideoAt: tempURL)
-        // Handed over on disk, never read back into memory: the uploader encrypts it a chunk at a
-        // time straight into the request body (neutrino#318), and discards it after.
-        return PhotoExport(body: .file(tempURL), fileName: fileName, mimeType: mimeType,
-                           thumbnailBase64: thumbnailBase64)
+        return tempURL
     }
 
     // MARK: - Resources
