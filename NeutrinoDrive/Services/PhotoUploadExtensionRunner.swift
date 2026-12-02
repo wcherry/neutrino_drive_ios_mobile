@@ -18,7 +18,7 @@ struct PhotoExtensionRun: Codable, Equatable {
     /// Uploads whose result reached this run.
     var completed = 0
     var failed = 0
-    /// Over ``PhotoUploadExtensionRunner/maxAssetBytes``; left for the app.
+    /// Over ``PhotoUploadExtensionRunner/maxAssetBytes``; left for the app, which refuses it too.
     var leftForApp = 0
     /// In iCloud only; a download was asked for, and the photo is tried on a later run.
     var awaitingDownload = 0
@@ -80,7 +80,9 @@ final class PhotoExtensionRunLog {
 ///   upload.
 /// - It exports without network access. An original in iCloud only gets a download-only job
 ///   instead, so the system fetches it on its own schedule and a later run finds it local.
-/// - It leaves anything over ``maxAssetBytes`` to the app, which has the memory for it.
+/// - It takes assets of any size the app would (neutrino#351). Exports and encryption are on disk,
+///   so a video costs about one chunk of memory however long it is; what a large one costs is
+///   time, so an entry still being prepared when iOS ends the run is given back to the app.
 /// - It returns once everything it could prepare is handed off. The transfers are iOS's from
 ///   then on, and their results reach the app if the extension is gone when they land.
 ///
@@ -91,10 +93,12 @@ final class PhotoExtensionRunLog {
 @MainActor
 final class PhotoUploadExtensionRunner {
 
-    /// The largest asset the extension prepares. Its memory limit is undocumented and
-    /// encryption holds about three copies of a photo; 32 MB covers every still a phone takes
-    /// short of ProRAW, and leaves videos to the app.
-    static let maxAssetBytes: Int64 = 32 * 1024 * 1024
+    /// The largest asset the extension prepares: the same as the app's.
+    ///
+    /// It was 32 MB while encryption held about three copies of a photo in memory, against an
+    /// extension memory limit that is undocumented. Since neutrino#318 the export is a file and
+    /// the body is encrypted from it a chunk at a time, so the cap is the server's (neutrino#351).
+    static let maxAssetBytes: Int64 = PhotoSyncRules.maxAssetBytes
 
     /// As in the app: bounds the temp files and keeps late transfers inside the token lifetime.
     var maxTransfersInFlight = 12
@@ -144,6 +148,8 @@ final class PhotoUploadExtensionRunner {
                                 category: "PhotoUploadExtensionRunner")
 
     private var inFlight: Set<String> = []
+    /// Entries claimed and being exported or encrypted, not yet handed to the session.
+    private var preparing: Set<String> = []
     /// Entries this run decided not to prepare: claimed by the app, too big, or in iCloud.
     private var passedOver: Set<String> = []
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -164,7 +170,7 @@ final class PhotoUploadExtensionRunner {
 
     /// Wires the upload seams to `uploader`, which sends on the extension's own session.
     func configure(uploader: E2EEUploader) {
-        uploadPreparer = { request in
+        uploadPreparer = { [weak self] request in
             defer { request.export.discard() }
             let prepared = try await uploader.prepare(
                 source: request.export.body, fileName: request.export.fileName,
@@ -173,6 +179,12 @@ final class PhotoUploadExtensionRunner {
                 importMetadata: request.importMetadata,
                 allowsExpensiveNetworkAccess: request.allowsExpensiveNetworkAccess
             )
+            // Ended while encrypting: the entry is already back with the app, so the body is
+            // thrown away rather than sent.
+            if await self?.isCancelled ?? true {
+                try? FileManager.default.removeItem(at: prepared.bodyFileURL)
+                throw PreparationCancelled()
+            }
             return { try await uploader.submit(prepared) }
         }
         earlierUploadCollector = { uploadID in
@@ -186,12 +198,28 @@ final class PhotoUploadExtensionRunner {
         }
     }
 
+    /// Whether iOS has asked the run to stop.
+    var isCancelled: Bool { cancelled }
+
     /// iOS is about to end the extension. The run stops preparing and returns.
+    ///
+    /// Entries still being prepared are released at once rather than left claimed: nothing has
+    /// been sent for them, and a claim the process dies holding would keep the app off a large
+    /// video for the whole ``PhotoSyncQueue/handoffLease``. A prepare that does finish is
+    /// dropped instead of submitted — see ``start(_:folderID:)``.
     func cancel() {
         cancelled = true
         current.terminated = true
+        let unsent = preparing
+        preparing = []
+        if !unsent.isEmpty {
+            queueStore.update { queue in unsent.forEach { queue.releaseHandoff(id: $0) } }
+        }
         wake()
     }
+
+    /// A prepare that finished after ``cancel()`` had given its entry back.
+    struct PreparationCancelled: Error {}
 
     // MARK: - Run
 
@@ -291,10 +319,17 @@ final class PhotoUploadExtensionRunner {
             return
         }
 
+        preparing.insert(entry.id)
         let submission: PhotoUploadSubmission
         do {
+            defer { preparing.remove(entry.id) }
             guard let prepared = try await prepare(entry, folderID: folderID) else { return }
+            // Given back by `cancel()` while it was being prepared: the app may already have it.
+            guard !cancelled else { return }
             submission = prepared
+        } catch where cancelled || error is PreparationCancelled {
+            // Already given back; a failure here is the run ending, not the photo's.
+            return
         } catch PhotoExportError.noPairedVideo {
             // A `#motion` entry with nothing to send; see `PhotoSyncService.startUpload`.
             queueStore.update { $0.remove(id: entry.id) }
