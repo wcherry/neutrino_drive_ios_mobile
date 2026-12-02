@@ -121,6 +121,11 @@ enum PhotoSyncStorage {
 /// agree on them, which is why they are here rather than on `PhotoSyncService`.
 enum PhotoSyncRules {
 
+    /// The largest asset photo sync uploads, from the app or the Photos extension: the server's
+    /// default `MAX_UPLOAD_BYTES` (10 GiB). Memory no longer sets it: since neutrino#318 every
+    /// asset is exported to disk and encrypted from the file a chunk at a time.
+    static let maxAssetBytes: Int64 = 10 * 1024 * 1024 * 1024
+
     /// The provenance string a photo-sync upload records on its Drive file.
     ///
     /// `import_source` means "came from an archive import" elsewhere, and is reused here with
