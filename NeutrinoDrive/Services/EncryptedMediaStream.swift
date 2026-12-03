@@ -54,11 +54,14 @@ enum MediaStreamError: LocalizedError, Equatable {
 /// What a body can offer depends on how it was written (neutrino#318):
 /// - **v0**, one secretstream push — everything the web wrote before NEB1. Randomly addressable,
 ///   as below, and **unauthenticated**.
-/// - **NEB1**, and the legacy **Photos-chunked** shape — every upload since #318's round 2b, and
-///   Neutrino Photos' large originals. Chunked, so each chunk is authenticated, but chained, so
-///   it can only be read front to back. These play **progressively** through
+/// - **NEB1** `alg 0x01`, and the legacy **Photos-chunked** shape — every upload since #318's
+///   round 2b, and Neutrino Photos' large originals. Chunked, so each chunk is authenticated, but
+///   chained, so it can only be read front to back. These play **progressively** through
 ///   `ProgressiveDecryptBuffer`: the body downloads in order and a range is served once the
 ///   download has reached it. Every byte served is authenticated.
+/// - **NEB1** `alg 0x02` — video and audio uploaded since neutrino#352. Every chunk stands alone,
+///   so these play by **authenticated random access** through `SeekableDecryptSource`: a range is
+///   the chunks under it, fetched and verified on demand. Scrubbing costs one chunk.
 ///
 /// ``prepare()`` tells them apart from the body's first bytes. The rest of this comment is about
 /// the v0 path.
@@ -130,8 +133,10 @@ final class EncryptedMediaStream {
     private enum Mode {
         /// v0: any range, fetched and decrypted on demand, unauthenticated.
         case randomAccess(SecretStreamCrypto.RandomAccessReader)
-        /// NEB1 or Photos-chunked: downloaded in order, served as it arrives, authenticated.
+        /// NEB1 `alg 0x01` or Photos-chunked: downloaded in order, served as it arrives, authenticated.
         case progressive(ProgressiveDecryptBuffer)
+        /// NEB1 `alg 0x02`: any range, the chunks under it fetched and decrypted alone, authenticated.
+        case seekable(SeekableDecryptSource)
     }
 
     private var mode: Mode?
@@ -144,6 +149,12 @@ final class EncryptedMediaStream {
     /// Whether this body plays progressively (chunked) rather than by random access (v0).
     var isProgressive: Bool {
         if case .progressive = mode { return true }
+        return false
+    }
+
+    /// Whether this body is seekable NEB1 (`alg 0x02`), played by authenticated random access.
+    var isSeekable: Bool {
+        if case .seekable = mode { return true }
         return false
     }
 
@@ -170,7 +181,9 @@ final class EncryptedMediaStream {
     /// and decides from them how the body is read. The total comes from `Content-Range`'s
     /// `/total` field rather than a separate metadata call.
     ///
-    /// - A NEB1 header starts progressive playback.
+    /// - A seekable NEB1 header (`alg 0x02`, neutrino#352) is played by random access, a chunk at
+    ///   a time, every chunk authenticated.
+    /// - A sequential NEB1 header starts progressive playback.
     /// - Anything else is a single secretstream header — v0, or the legacy Photos-chunked shape,
     ///   which starts the same way. Those two are told apart by authenticating the first 1 MiB as
     ///   a chunk of its own (`ChunkedStreamDecryptor.isPhotosChunked`), which costs one more
@@ -181,6 +194,23 @@ final class EncryptedMediaStream {
         let headRange: Range<Int64> = 0..<Int64(DriveFileCrypto.neb1HeaderBytes)
         let (head, totalBytes) = try await fetchRange(headRange)
 
+        if let seeker = DriveFileCrypto.SeekableChunkDecryptor(
+            head: Bytes(head), totalLength: Int(totalBytes), dek: dek) {
+            let source = SeekableDecryptSource(
+                decryptor: seeker, ciphertextLength: totalBytes,
+                fetch: { [weak self] range in
+                    guard let self else { throw MediaStreamError.cancelled }
+                    let (bytes, total) = try await self.fetchRange(range)
+                    // The header was checked against this size; a body replaced mid-play is not it.
+                    guard total == totalBytes else { throw MediaStreamError.integrityCheckFailed }
+                    return bytes
+                })
+            mode = .seekable(source)
+            let meta = Metadata(plaintextLength: source.plaintextLength, ciphertextLength: totalBytes)
+            metadata = meta
+            logger.debug("prepared \(self.fileID, privacy: .public) for seekable playback: \(meta.plaintextLength) plaintext bytes")
+            return meta
+        }
         if let decryptor = DriveFileCrypto.ChunkedStreamDecryptor(
             head: Bytes(head), totalLength: Int(totalBytes), dek: dek) {
             return try await startProgressive(decryptor, totalBytes: totalBytes)
@@ -262,6 +292,8 @@ final class EncryptedMediaStream {
         case .progressive(let buffer):
             // Waits for the download to reach the end of the range.
             return try await buffer.read(offset: offset, length: length)
+        case .seekable(let source):
+            return try await source.read(offset: offset, length: length)
         case .randomAccess(let randomAccess):
             reader = randomAccess
         }
@@ -293,6 +325,8 @@ final class EncryptedMediaStream {
         switch mode {
         case .progressive(let buffer):
             return try await buffer.readAvailable(from: offset, upTo: end, maxLength: Self.maxPieceBytes)
+        case .seekable(let source):
+            return try await source.read(offset: offset, length: min(end - offset, Self.maxPieceBytes))
         case .randomAccess:
             return try await read(plaintextOffset: offset, length: min(end - offset, Self.maxPieceBytes))
         }

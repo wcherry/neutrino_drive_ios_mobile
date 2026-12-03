@@ -285,6 +285,92 @@ final class EncryptedMediaStreamTests: XCTestCase {
         return out
     }
 
+    // MARK: - Seekable NEB1 (alg 0x02, neutrino#352)
+
+    func test_aSeekableBodyPlaysByRandomAccessAndEveryRangeDecrypts() async throws {
+        let plaintext = pattern(50_000)
+        let key = DriveFileCrypto.newDEK()
+        let blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096, alg: .seekable)
+        serve(blob)
+
+        let stream = makeStream(key: key)
+        let metadata = try await stream.prepare()
+        XCTAssertTrue(stream.isSeekable)
+        XCTAssertFalse(stream.isProgressive)
+        XCTAssertEqual(metadata.plaintextLength, 50_000)
+        XCTAssertEqual(metadata.ciphertextLength, Int64(blob.count))
+
+        // Out of order, as a player reading `moov` at the end and then scrubbing does.
+        for (offset, length) in [(49_999, 1), (49_000, 5_000), (0, 100), (4095, 2), (10_000, 20_000)] {
+            let got = try await stream.read(plaintextOffset: Int64(offset), length: Int64(length))
+            let end = min(plaintext.count, offset + length)
+            XCTAssertEqual(got, plaintext.subdata(in: offset..<end), "range \(offset)+\(length)")
+        }
+        await stream.close()
+    }
+
+    func test_readingTheEndOfASeekableBodyFetchesOnlyTheLastChunk() async throws {
+        let plaintext = pattern(40_000)
+        let key = DriveFileCrypto.newDEK()
+        let blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096, alg: .seekable)
+        let ranges = RangeRecorder()
+        serve(blob, capturing: ranges)
+
+        let stream = makeStream(key: key)
+        try await stream.prepare()
+        let tail = try await stream.read(plaintextOffset: 39_990, length: 10)
+        XCTAssertEqual(tail, plaintext.suffix(10))
+        // The header, then chunk 9 alone: 44 + 9·(4096+16) through the end of the blob.
+        let lastStart = 44 + 9 * (4096 + 16)
+        XCTAssertEqual(ranges.headers, ["bytes=0-43", "bytes=\(lastStart)-\(blob.count - 1)"])
+
+        // A second read inside the same chunk is served from memory.
+        _ = try await stream.read(plaintextOffset: 39_000, length: 10)
+        XCTAssertEqual(ranges.headers.count, 2)
+        await stream.close()
+    }
+
+    func test_aTamperedSeekableChunkIsNeverServedButItsNeighboursAre() async throws {
+        let plaintext = pattern(20_000)
+        let key = DriveFileCrypto.newDEK()
+        var blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096, alg: .seekable)
+        blob[44 + 2 * (4096 + 16) + 100] ^= 0x01
+        serve(blob)
+
+        let stream = makeStream(key: key)
+        try await stream.prepare()
+        do {
+            _ = try await stream.read(plaintextOffset: 2 * 4096, length: 10)
+            XCTFail("expected integrityCheckFailed")
+        } catch {
+            XCTAssertEqual(error as? MediaStreamError, .integrityCheckFailed)
+        }
+        // Chunks verify independently, so the ones around it still play.
+        let fourth = try await stream.read(plaintextOffset: 3 * 4096, length: 4096)
+        XCTAssertEqual(fourth, plaintext.subdata(in: 3 * 4096..<4 * 4096))
+        await stream.close()
+    }
+
+    func test_aSeekableBodyWhoseSizeDisagreesWithItsHeaderIsNotSeeked() async throws {
+        let plaintext = pattern(20_000)
+        let key = DriveFileCrypto.newDEK()
+        let blob = try DriveFileCrypto.encryptNEB1(plaintext, dek: key, chunkSize: 4096, alg: .seekable)
+        // One whole chunk gone: the header still says 20,000 bytes.
+        serve(blob.prefix(blob.count - (20_000 - 4 * 4096) - 16))
+
+        // A length the header does not describe is a structural rejection, and the dispatch lets
+        // that fall through (spec §3.5) — to v0 here, as for a sequential body. What matters is
+        // that it is not seeked, and that the plaintext does not come out of it.
+        let stream = makeStream(key: key)
+        if (try? await stream.prepare()) != nil {
+            XCTAssertFalse(stream.isSeekable)
+            XCTAssertFalse(stream.isProgressive)
+            let got = try? await stream.read(plaintextOffset: 0, length: 100)
+            XCTAssertNotEqual(got, plaintext.prefix(100))
+        }
+        await stream.close()
+    }
+
     func test_aNEB1BodyPlaysProgressivelyAndEveryRangeDecrypts() async throws {
         let plaintext = pattern(50_000)
         let key = DriveFileCrypto.newDEK()

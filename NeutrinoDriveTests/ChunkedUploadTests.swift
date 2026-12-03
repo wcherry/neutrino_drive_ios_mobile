@@ -75,10 +75,11 @@ final class ChunkedUploadTests: XCTestCase {
         let blob = try filePart(of: body, boundary: boundary(of: prepared.request))
         XCTAssertTrue(blob.starts(with: DriveFileCrypto.neb1Magic))
         let header = Array(blob.prefix(20))
-        XCTAssertEqual(Array(header[4..<8]), [0x01, 0x01, 0x00, 0x00], "version 1, alg 1, reserved 0")
+        // A video is written seekable (alg 0x02, neutrino#352) so it can be scrubbed.
+        XCTAssertEqual(Array(header[4..<8]), [0x01, 0x02, 0x00, 0x00], "version 1, alg 2, reserved 0")
         XCTAssertEqual(header[8..<12].reduce(0) { $0 << 8 | Int($1) }, DriveFileCrypto.neb1DefaultChunkSize)
         XCTAssertEqual(header[12..<20].reduce(0) { $0 << 8 | Int($1) }, size)
-        XCTAssertEqual(blob.count, 44 + size + 17 * 3)
+        XCTAssertEqual(blob.count, 44 + size + 16 * 3)
         let text = String(decoding: body.prefix(2000), as: UTF8.self)
         XCTAssertTrue(text.contains(#"name="encrypted_file_key""#), "the scalars still precede the file part")
     }
@@ -95,6 +96,7 @@ final class ChunkedUploadTests: XCTestCase {
         let blob = try filePart(of: Data(contentsOf: prepared.bodyFileURL),
                                 boundary: boundary(of: prepared.request))
         XCTAssertTrue(blob.starts(with: DriveFileCrypto.neb1Magic))
+        XCTAssertEqual(blob[blob.startIndex + 5], 0x01, "a picture stays sequential")
         XCTAssertEqual(blob.count, 44 + 5000 + 17, "one chunk")
     }
 
@@ -112,7 +114,7 @@ final class ChunkedUploadTests: XCTestCase {
 
         let blob = try filePart(of: Data(contentsOf: prepared.bodyFileURL),
                                 boundary: boundary(of: prepared.request))
-        XCTAssertEqual(blob.count, 44 + plain.count + 17 * 3)
+        XCTAssertEqual(blob.count, 44 + plain.count + 16 * 3, "a video, so seekable")
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path),
                       "the caller owns the export and discards it")
     }

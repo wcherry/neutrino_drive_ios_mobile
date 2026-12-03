@@ -520,8 +520,9 @@ struct E2EEUploader {
         let bodyFileURL: URL
         let bodyLength: Int
         do {
-            (bodyFileURL, bodyLength) = try Self.writeNEB1Body(source: source, dek: dek,
-                                                               head: head, tail: tail)
+            (bodyFileURL, bodyLength) = try Self.writeNEB1Body(
+                source: source, dek: dek, head: head, tail: tail,
+                alg: DriveFileCrypto.neb1Alg(forMimeType: plainMimeType))
         } catch is DriveFileCryptoError {
             throw UploadError.encryptionFailed
         } catch {
@@ -802,12 +803,15 @@ struct E2EEUploader {
     /// never read whole either. Returns the file and its length.
     ///
     /// Every client reads NEB1 since neutrino#318's round 2a, so every body is written this way;
-    /// the encrypted metadata stays on the single-push format (spec §2).
+    /// the encrypted metadata stays on the single-push format (spec §2). Video and audio are
+    /// written seekable (`alg 0x02`, neutrino#352) so playback can jump to any chunk; the caller
+    /// picks with `DriveFileCrypto.neb1Alg(forMimeType:)`.
     ///
     /// The file is UUID-named directly in the temp directory, not in a per-upload subdirectory:
     /// the UUID already keeps concurrent uploads apart, and a bare file means
     /// `BackgroundTransferService`'s `removeItem` is *complete* cleanup.
-    static func writeNEB1Body(source: PlaintextSource, dek: Bytes, head: Data, tail: Data) throws -> (URL, Int) {
+    static func writeNEB1Body(source: PlaintextSource, dek: Bytes, head: Data, tail: Data,
+                              alg: DriveFileCrypto.NEB1Alg = .sequential) throws -> (URL, Int) {
         let fileURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("nd-upload-\(UUID().uuidString).multipart")
         guard FileManager.default.createFile(atPath: fileURL.path, contents: nil) else {
@@ -821,9 +825,9 @@ struct E2EEUploader {
             let cipherLength: Int
             switch source {
             case .data(let plaintext):
-                cipherLength = try DriveFileCrypto.encryptNEB1(plaintext, dek: dek, writing: write)
+                cipherLength = try DriveFileCrypto.encryptNEB1(plaintext, dek: dek, alg: alg, writing: write)
             case .file(let url):
-                cipherLength = try DriveFileCrypto.encryptNEB1(from: url, dek: dek, writing: write)
+                cipherLength = try DriveFileCrypto.encryptNEB1(from: url, dek: dek, alg: alg, writing: write)
             }
             try handle.write(contentsOf: tail)
             return (fileURL, head.count + cipherLength + tail.count)
