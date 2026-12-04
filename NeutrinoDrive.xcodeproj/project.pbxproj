@@ -53,6 +53,7 @@
 		3BD6B2A2583353EF5D435FE8 /* FilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03256BD9495BF647E1D621E /* FilesView.swift */; };
 		3C08EAD7CC4B4E1E8AAD1EBA /* BiometricSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8D0E9F67E4BA7F2D9EAEB50 /* BiometricSettingsView.swift */; };
 		3CA520C86D61F7FD35F21F2E /* LivePhotoMotionRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = D105A6D19444859CA480E976 /* LivePhotoMotionRules.swift */; };
+		3CD97AAD581E8C6A9D576C92 /* SeekableDecryptSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F194E0D50531AA3C8AF37B /* SeekableDecryptSource.swift */; };
 		3D508C02A4E6F04241B900FB /* NeutrinoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 46FEF489B9E1B800B1FA0484 /* NeutrinoUI */; };
 		3E4617DD16EC448C09CC4D77 /* PendingUploadKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26E1359A44257FD9EBE9408 /* PendingUploadKeyStore.swift */; };
 		3ED8800DA1E7313D2A9BD588 /* DownloadService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D351BC7EA7CA886AEB31CA /* DownloadService.swift */; };
@@ -422,6 +423,7 @@
 		F89DB4C4E5203C9B985669D8 /* SearchServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchServiceTests.swift; sourceTree = "<group>"; };
 		F98AAC9AEF267C276800A5AA /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		F9BBD895839E5BD86756064E /* PickedMediaLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickedMediaLoaderTests.swift; sourceTree = "<group>"; };
+		F9F194E0D50531AA3C8AF37B /* SeekableDecryptSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeekableDecryptSource.swift; sourceTree = "<group>"; };
 		FAA45294FA48B45DF1D84003 /* FileProviderItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileProviderItem.swift; sourceTree = "<group>"; };
 		FAFF80153F6588C47A7B5E10 /* FavoritesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesTests.swift; sourceTree = "<group>"; };
 		FC3153FC8A0FDB182E99909E /* UploadService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadService.swift; sourceTree = "<group>"; };
@@ -589,6 +591,7 @@
 				AC32FE0D6BB9D7C94882BB8F /* SearchService.swift */,
 				47C6EF52408463EF7F1D01E0 /* SearchSnapshotCrypto.swift */,
 				25539212C96D589615FF3C3A /* SecretStreamCrypto.swift */,
+				F9F194E0D50531AA3C8AF37B /* SeekableDecryptSource.swift */,
 				F374ECD6F62965B1D404D98A /* ShareUploadCoordinator.swift */,
 				3ADD7A2E9C27197434FE3A0A /* SharingService.swift */,
 				516FA8530C0495007B58C725 /* SmartOfflineSyncService.swift */,
@@ -1009,6 +1012,7 @@
 				091C7DB3F9F6513A761DEF25 /* SearchService.swift in Sources */,
 				AC85E462C8511B1CCFC1233D /* SearchSnapshotCrypto.swift in Sources */,
 				DA05F735AC7602A6B6AD36E7 /* SecretStreamCrypto.swift in Sources */,
+				3CD97AAD581E8C6A9D576C92 /* SeekableDecryptSource.swift in Sources */,
 				48CC24AF85BA1E18FA66A8D3 /* SettingsView.swift in Sources */,
 				EAC107B86724E7BEC6452CAC /* ShareSheet.swift in Sources */,
 				432A8D3417DE308C4C179878 /* ShareUploadCoordinator.swift in Sources */,
