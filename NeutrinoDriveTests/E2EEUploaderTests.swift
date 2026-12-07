@@ -1,4 +1,5 @@
 import XCTest
+import Sodium
 import NeutrinoCore
 import NeutrinoAuth
 import NeutrinoCrypto
@@ -31,7 +32,7 @@ private func clearKeysAndToken() {
 }
 
 private func uploadResponseJSON(id: String = "server-id", name: String = "f.txt",
-                                importSource: String? = nil) -> Data {
+                                importSource: String? = nil, folderID: String? = nil) -> Data {
     var json: [String: Any] = [
         "id": id,
         "name": name,
@@ -40,6 +41,7 @@ private func uploadResponseJSON(id: String = "server-id", name: String = "f.txt"
         "updated_at": "2024-01-01T00:00:00",
     ]
     if let importSource { json["importSource"] = importSource }
+    if let folderID { json["folder_id"] = folderID }
     return try! JSONSerialization.data(withJSONObject: json)
 }
 
@@ -371,6 +373,49 @@ final class E2EEUploaderTests: XCTestCase {
 
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(keyBody)) as? [String: Any])
         XCTAssertEqual(json["keyVersion"] as? Int, 3)
+    }
+
+    /// After an upload into a folder, the DEK goes to everyone the folder's `key-recipients`
+    /// names — here a personal access token's agent (wcherry/neutrino#361) — sealed so they open
+    /// exactly the key the owner's copy holds.
+    func test_upload_sealsTheKeyToTheFoldersRecipients() async throws {
+        let sodium = Sodium()
+        let me = try XCTUnwrap(sodium.box.keyPair())
+        let agent = try XCTUnwrap(sodium.box.keyPair())
+        let b64 = { (b: Bytes) in sodium.utils.bin2base64(b, variant: .URLSAFE_NO_PADDING)! }
+        KeychainService.save(b64(me.publicKey), forKey: SharedStorage.Keys.publicKey)
+        KeychainService.save(b64(me.secretKey), forKey: SharedStorage.Keys.privateKey)
+        KeychainService.save("1", forKey: SharedStorage.Keys.keyVersion)
+        KeychainService.save(TestJWT.make(), forKey: SharedStorage.Keys.accessToken)
+        await FolderKeyRecipients.clearCache()
+
+        var ownerBody: Data?
+        var agentBody: Data?
+        let recipients = #"{"recipients":[{"recipientId":"pat:t1","kind":"agent","publicKey":"\#(b64(agent.publicKey))","keyVersion":1}]}"#
+        MockURLProtocol.requestHandler = { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/upload") {
+                return (okResponse(request), uploadResponseJSON(id: "file-9", folderID: "reports"))
+            }
+            if path.hasSuffix("/folders/reports/key-recipients") {
+                return (okResponse(request), Data(recipients.utf8))
+            }
+            if path.hasSuffix("/file-9/key") { ownerBody = request.httpBody ?? MockURLProtocol.lastRequestBody }
+            if path.hasSuffix("/file-9/key/share") { agentBody = request.httpBody ?? MockURLProtocol.lastRequestBody }
+            return (okResponse(request), Data("{}".utf8))
+        }
+
+        _ = try await makeSUT().upload(data: Data("x".utf8), fileName: "a.txt",
+                                       mimeType: "text/plain", parentFolderID: "reports")
+
+        let share = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(agentBody)) as? [String: Any])
+        XCTAssertEqual(share["recipientId"] as? String, "pat:t1")
+        let owner = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(ownerBody)) as? [String: Any])
+        let ownerDEK = try DriveFileCrypto.openDEK(try XCTUnwrap(owner["encryptedFileKey"] as? String),
+                                                   publicKey: me.publicKey, secretKey: me.secretKey)
+        let agentDEK = try DriveFileCrypto.openDEK(try XCTUnwrap(share["encryptedFileKey"] as? String),
+                                                   publicKey: agent.publicKey, secretKey: agent.secretKey)
+        XCTAssertEqual(agentDEK, ownerDEK)
     }
 
     func test_userID_isReadFromTheTokensSubClaim() {

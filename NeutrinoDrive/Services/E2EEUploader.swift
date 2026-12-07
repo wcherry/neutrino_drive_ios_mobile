@@ -604,6 +604,22 @@ struct E2EEUploader {
                                    keyVersion: record.keyVersion, token: token)
         }
 
+        // Seal the DEK to everyone else the folder says must open it: a folder link
+        // (wcherry/neutrino#321), a personal access token's agent (#361), the owner when the
+        // folder is someone else's. Reopened from the sealed copy rather than kept from
+        // `prepare`, because a transfer collected after a relaunch has nothing else. Best
+        // effort: what misses a recipient reaches it through the owner's catch-up.
+        if let folderID = apiResponse.folderId,
+           let record = pendingKeys.key(forUploadID: uploadID),
+           let opened = try? KeyImportService.openSealedDEK(record.sealedFileKey,
+                                                            keyVersion: record.keyVersion) {
+            let transfer = transferService
+            await FolderKeyRecipients.sealNewFile(
+                fileID: apiResponse.id, dek: opened.dek, folderID: folderID,
+                baseURL: baseURL, token: token,
+                send: { try await transfer.data(for: $0) })
+        }
+
         // Both halves are on the server; the local copy has nothing left to protect. A throw
         // above deliberately leaves the record in place for reconciliation to finish.
         pendingKeys.remove(uploadID: uploadID)
