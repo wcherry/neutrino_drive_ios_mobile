@@ -140,10 +140,9 @@ final class PhotoSyncService: NSObject, ObservableObject {
     /// user's actual usage pattern and requires neither charging nor idle. This is what makes
     /// photos upload while the app is merely backgrounded rather than only overnight.
     static let refreshTaskIdentifier = "com.neutrino.drive.photosync.refresh"
-    /// The largest asset photo sync uploads: the server's default `MAX_UPLOAD_BYTES` (10 GiB).
-    /// It used to be 512 MB, the most a prepare could hold in memory; since neutrino#318 a video is
-    /// encrypted from disk a chunk at a time, so memory no longer sets the limit.
-    static let maxAssetSizeBytes: Int64 = 10 * 1024 * 1024 * 1024
+    /// The largest asset photo sync uploads. It used to be 512 MB, the most a prepare could hold
+    /// in memory; see ``PhotoSyncRules/maxAssetBytes``.
+    static let maxAssetSizeBytes: Int64 = PhotoSyncRules.maxAssetBytes
 
     // MARK: - Published (UI-facing) State
 

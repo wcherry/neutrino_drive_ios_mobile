@@ -48,7 +48,7 @@ before the flag is turned on. Research: `agent_docs/research/2026-10-09-photo-sy
    - Checks preconditions, enqueues new assets and refreshes the token.
    - Prepares serially and hands off up to 12 transfers. It returns once everything is handed
      off.
-   - Assets bigger than 32 MB are left for the app. iCloud-only assets get a download-only job
+   - Assets bigger than 32 MB are left for the app (lifted to the app's own cap by neutrino#351; see below). iCloud-only assets get a download-only job
      and are tried again on a later run.
    - It records results that land while it is alive, and logs every run.
 6. **`NeutrinoDrivePhotoUpload` extension target** (iOS 27, ExtensionKit): a thin
@@ -78,8 +78,11 @@ before the flag is turned on. Research: `agent_docs/research/2026-10-09-photo-sy
   grace window already covers the app and the extension presenting the same refresh token.
 - **Lease of 24 hours.** A shorter lease risks a second copy of a photo when a slow transfer is
   still running. A longer one delays recovery when the result was lost.
-- **32 MB cap in the extension.** Its memory limit is undocumented, and encryption holds about
-  three copies of a photo. Bigger assets, mostly videos, go through the app as before.
+- **32 MB cap in the extension** — *superseded (neutrino#351, 2026-12-01).* Its memory limit is
+  undocumented, and encryption held about three copies of a photo. Since neutrino#318 exports are
+  files and bodies are encrypted from them a chunk at a time, so the extension takes anything the
+  app would (`PhotoSyncRules.maxAssetBytes`). A large video now costs time instead of memory: an
+  entry still being prepared when iOS ends the run is released, not left claimed for the lease.
 
 ## Known limitations / spike questions (answer on device before enabling)
 - How often is the extension invoked, and for how long? (Read from the Settings row and the

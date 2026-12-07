@@ -262,6 +262,60 @@ final class PhotoUploadExtensionRunnerTests: XCTestCase {
         XCTAssertEqual(entry?.attempts, 0)
     }
 
+    /// The cap was 32 MB while encryption was in memory; it is the app's now (neutrino#351).
+    func test_run_takesALargeVideoItselfInsteadOfLeavingItForTheApp() async {
+        let sut = makeSUT(assets: [asset("video")])
+        sut.assetSizeProvider = { _ in 2 * 1024 * 1024 * 1024 }
+
+        let run = await sut.run()
+        await sut.debugSettle()
+
+        XCTAssertEqual(run.leftForApp, 0)
+        XCTAssertEqual(run.handedOff, 1)
+        XCTAssertEqual(exporter.exported, ["video"])
+        XCTAssertEqual(PhotoUploadExtensionRunner.maxAssetBytes, PhotoSyncService.maxAssetSizeBytes)
+    }
+
+    /// iOS ends the run while a long video is still being encrypted. Nothing was sent, so the
+    /// claim goes back at once instead of keeping the app off it for the whole lease, and the
+    /// prepare that finishes afterwards is not submitted.
+    func test_cancelWhilePreparing_givesTheEntryBackAndSendsNothing() async {
+        let sut = makeSUT(assets: [asset("video")])
+        var submitted = false
+        sut.uploadPreparer = { [weak sut] request in
+            sut?.cancel()
+            return { submitted = true; return result("file-\(request.uploadID)") }
+        }
+
+        let run = await sut.run()
+        await sut.debugSettle()
+
+        XCTAssertTrue(run.terminated)
+        XCTAssertEqual(run.handedOff, 0)
+        XCTAssertEqual(run.failed, 0)
+        XCTAssertFalse(submitted)
+        let entry = store.load().pending.first
+        XCTAssertEqual(entry?.id, "video")
+        XCTAssertNil(entry?.handoff, "unclaimed, so the app takes it at once")
+        XCTAssertEqual(entry?.attempts, 0)
+    }
+
+    /// The same, when encrypting fails because the run is ending: not counted against the photo.
+    func test_cancelWhilePreparing_aFailureIsNotTheAssetsFault() async {
+        let sut = makeSUT(assets: [asset("video")])
+        sut.uploadPreparer = { [weak sut] _ in
+            sut?.cancel()
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+
+        let run = await sut.run()
+
+        XCTAssertEqual(run.failed, 0)
+        let entry = store.load().pending.first
+        XCTAssertNil(entry?.handoff)
+        XCTAssertEqual(entry?.attempts, 0)
+    }
+
     func test_run_asksForTheDownloadOfAnICloudOnlyOriginal() async {
         exporter.inCloudOnly = ["cloud"]
         let sut = makeSUT(assets: [asset("cloud")])
