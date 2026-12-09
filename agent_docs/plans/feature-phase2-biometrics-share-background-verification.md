@@ -151,6 +151,14 @@ the only coverage they have:
 5. **Expected:** the same behaviour regardless of source app — multi-select arrives in different
    shapes from different apps and both must flatten to one list.
 
+### Links
+
+1. In Safari, open any page, then Share → Neutrino Drive.
+2. **Expected:** "Uploaded", and a `.webloc` file named after the page at the Drive root.
+3. In ChatGPT, share a conversation to Neutrino Drive.
+4. **Expected:** a `.webloc` holding the conversation's link. Only the link is saved, not the
+   conversation. If ChatGPT sends text instead of a link, a text file is expected.
+
 ### Shared Keychain — the migration case
 
 1. **Before installing this build**, have the app installed with an imported key from a previous

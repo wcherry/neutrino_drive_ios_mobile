@@ -405,3 +405,92 @@ struct ItemProviderAttachment: ShareAttachment {
         }
     }
 }
+
+// MARK: - WebLinkFile
+
+/// How a shared web link is stored in Drive: a `.webloc`, the property list macOS uses for a
+/// saved link. Only the link is kept, not the page behind it.
+enum WebLinkFile {
+
+    static let fileExtension = "webloc"
+    private static let maxStemLength = 100
+
+    /// Whether a provider offering these types is sharing a link rather than a file. A file URL
+    /// is a file, and so is anything that offers real content (an image, a PDF) beside its URL.
+    static func isWebLink(typeIdentifiers: [String]) -> Bool {
+        let types = typeIdentifiers.compactMap { UTType($0) }
+        guard types.contains(where: { $0.conforms(to: .url) }),
+              !types.contains(where: { $0.conforms(to: .fileURL) }) else { return false }
+        return !types.contains {
+            $0.conforms(to: .data) && !$0.conforms(to: .url) && !$0.conforms(to: .text)
+        }
+    }
+
+    static func contents(for url: URL) throws -> Data {
+        try PropertyListSerialization.data(fromPropertyList: ["URL": url.absoluteString],
+                                           format: .xml, options: 0)
+    }
+
+    /// A file name stem from the sender's title, or `nil` when it has none worth using: the first
+    /// line, without path separators. Some senders repeat the link as the title; that isn't one.
+    static func stem(fromTitle title: String?) -> String? {
+        let firstLine = title?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .newlines).first ?? ""
+        guard !firstLine.contains("://") else { return nil }
+        let cleaned = firstLine
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters))
+            .joined(separator: "-")
+        let stem = String(cleaned.prefix(maxStemLength)).trimmingCharacters(in: .whitespaces)
+        return stem.isEmpty ? nil : stem
+    }
+
+    /// For a link with no title: `chatgpt.com - Shared 20261113_141500`.
+    static func fallbackStem(for url: URL, at date: Date = Date()) -> String {
+        let shared = UploadFileNaming.sharedFallbackStem(at: date)
+        guard let host = url.host, !host.isEmpty else { return shared }
+        return "\(host) - \(shared)"
+    }
+}
+
+// MARK: - WebLinkAttachment
+
+/// A shared web link, uploaded as a ``WebLinkFile``.
+struct WebLinkAttachment: ShareAttachment {
+
+    let provider: NSItemProvider
+    /// What the sender called the page, if anything.
+    let title: String?
+
+    var suggestedName: String { providerSuggestedName ?? "Link" }
+
+    /// `nil` without a usable title, so the upload takes the name ``loadFile()`` gives the file.
+    var providerSuggestedName: String? { WebLinkFile.stem(fromTitle: title) }
+
+    func loadFile() async throws -> URL {
+        let link = try await loadURL()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nd-share-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory
+            .appendingPathComponent(WebLinkFile.fallbackStem(for: link))
+            .appendingPathExtension(WebLinkFile.fileExtension)
+        try WebLinkFile.contents(for: link).write(to: file)
+        return file
+    }
+
+    private func loadURL() async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            _ = provider.loadObject(ofClass: URL.self) { url, error in
+                if let url {
+                    continuation.resume(returning: url)
+                } else {
+                    continuation.resume(throwing: error ?? UploadError.fileReadError(
+                        underlying: NSError(domain: "ShareExtension", code: -1,
+                                            userInfo: [NSLocalizedDescriptionKey: "The shared link could not be read."])
+                    ))
+                }
+            }
+        }
+    }
+}
