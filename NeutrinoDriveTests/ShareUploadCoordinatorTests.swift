@@ -326,6 +326,60 @@ final class ShareUploadCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(ShareViewControllerTestHooks.flatten([itemA, itemB]).count, 3)
     }
+
+    // MARK: - Web links
+
+    func test_isWebLink_acceptsALink_withOrWithoutText() {
+        XCTAssertTrue(WebLinkFile.isWebLink(typeIdentifiers: ["public.url"]))
+        XCTAssertTrue(WebLinkFile.isWebLink(typeIdentifiers: ["public.url", "public.utf8-plain-text"]))
+    }
+
+    func test_isWebLink_rejectsFilesAndPlainText() {
+        XCTAssertFalse(WebLinkFile.isWebLink(typeIdentifiers: ["public.file-url"]))
+        XCTAssertFalse(WebLinkFile.isWebLink(typeIdentifiers: ["public.file-url", "public.url"]))
+        XCTAssertFalse(WebLinkFile.isWebLink(typeIdentifiers: ["public.jpeg", "public.url"]))
+        XCTAssertFalse(WebLinkFile.isWebLink(typeIdentifiers: ["com.adobe.pdf", "public.url"]))
+        XCTAssertFalse(WebLinkFile.isWebLink(typeIdentifiers: ["public.utf8-plain-text"]))
+        XCTAssertFalse(WebLinkFile.isWebLink(typeIdentifiers: []))
+    }
+
+    func test_webLinkStem_cleansTheTitle() {
+        XCTAssertEqual(WebLinkFile.stem(fromTitle: "  Plan: A/B test\nmore text"), "Plan- A-B test")
+        XCTAssertEqual(WebLinkFile.stem(fromTitle: String(repeating: "a", count: 300))?.count, 100)
+        XCTAssertNil(WebLinkFile.stem(fromTitle: "https://chatgpt.com/share/abc"))
+        XCTAssertNil(WebLinkFile.stem(fromTitle: "  "))
+        XCTAssertNil(WebLinkFile.stem(fromTitle: nil))
+    }
+
+    func test_run_uploadsALinkAsAWebloc_namedFromItsTitle() async throws {
+        let link = try XCTUnwrap(URL(string: "https://chatgpt.com/share/abc?x=1&y=2"))
+        let (name, data) = try await uploadLink(link, title: "Q&A about Swift")
+
+        XCTAssertEqual(name, "Q&A about Swift.webloc")
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String]
+        XCTAssertEqual(plist, ["URL": link.absoluteString])
+    }
+
+    func test_run_namesAnUntitledLinkFromItsHost() async throws {
+        let link = try XCTUnwrap(URL(string: "https://chatgpt.com/share/abc"))
+        let (name, _) = try await uploadLink(link, title: nil)
+
+        XCTAssertTrue(name.hasPrefix("chatgpt.com - Shared "), name)
+        XCTAssertTrue(name.hasSuffix(".webloc"), name)
+    }
+
+    private func uploadLink(_ link: URL, title: String?) async throws -> (name: String, data: Data) {
+        let sut = makeSUT()
+        var uploads: [(name: String, data: Data)] = []
+        sut.uploadHandler = { [self] data, name, _, _ in
+            uploads.append((name: name, data: data))
+            return makeUploadResult()
+        }
+        let attachment = WebLinkAttachment(provider: NSItemProvider(object: link as NSURL), title: title)
+        let results = await sut.run(attachments: [attachment])
+        XCTAssertEqual(results.first?.outcome, .uploaded(id: "server-id"))
+        return try XCTUnwrap(uploads.first)
+    }
 }
 
 // MARK: - ShareViewControllerTestHooks

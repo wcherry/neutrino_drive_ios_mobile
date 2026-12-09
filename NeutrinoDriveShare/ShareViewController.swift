@@ -24,12 +24,20 @@ final class ShareViewController: UIViewController {
     /// The extension is a separate process with its own launch, so it configures the shared
     /// package itself — the app's `init()` never runs here. Same `nd.*` namespace and same App
     /// Group, which is exactly what lets it read the token and key the app imported.
-    private static let configured: Void = {
+    ///
+    /// Configured inside this initializer because building the coordinator already reads
+    /// `NeutrinoApp.current`, which traps when unset. It must not move to a `static let` of its
+    /// own: Swift runs those only when something reads them, and nothing would.
+    ///
+    /// Uploads on a foreground session, not `BackgroundTransferService.shared`. That one is the
+    /// app's background session: it names no shared container, which iOS requires of a background
+    /// session in an extension, and two processes must not connect to one identifier. The sheet
+    /// stays up until the upload finishes, so there is nothing to continue in the background.
+    private let coordinator: ShareUploadCoordinator = {
         NeutrinoApp.configure(.drive)
+        let transfers = BackgroundTransferService(session: .shared)
+        return ShareUploadCoordinator(uploader: E2EEUploader(transferService: transfers))
     }()
-
-
-    private let coordinator = ShareUploadCoordinator()
     private let logger = Logger(subsystem: "com.neutrino.drive.share", category: "ShareViewController")
 
     private let statusLabel = UILabel()
@@ -80,6 +88,16 @@ final class ShareViewController: UIViewController {
         var result: [ShareAttachment] = []
         for case let item as NSExtensionItem in inputItems {
             for provider in item.attachments ?? [] {
+                // Before the generic types: `public.url` conforms to `public.data`, so a link
+                // would otherwise be uploaded as a file of raw URL bytes with no extension.
+                if WebLinkFile.isWebLink(typeIdentifiers: provider.registeredTypeIdentifiers) {
+                    result.append(WebLinkAttachment(
+                        provider: provider,
+                        title: provider.suggestedName ?? item.attributedTitle?.string
+                            ?? item.attributedContentText?.string
+                    ))
+                    continue
+                }
                 guard let typeIdentifier = preferredTypeIdentifier(for: provider) else { continue }
                 // A Live Photo still goes up through `typeIdentifier` when its bundle can't be
                 // read; the bundle is what carries the motion (#44).
