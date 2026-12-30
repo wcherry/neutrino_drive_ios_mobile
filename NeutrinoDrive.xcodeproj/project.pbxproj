@@ -48,6 +48,7 @@
 		31F95E62549DB45B742EE08F /* FeatureFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8A06339C7846B57CB2C88A /* FeatureFlags.swift */; };
 		334F7DB18D5983A546F1239B /* PhotoSyncSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B514FE69A64EC64CE2EE893 /* PhotoSyncSettingsView.swift */; };
 		33C67BAC98679F8B29925333 /* DriveItemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8834B35CB52B70D4F1BA48A6 /* DriveItemTests.swift */; };
+		350B12A5D68C190E670E481E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 09F74EC27D90FC0FB44A17B8 /* PrivacyInfo.xcprivacy */; };
 		35A28DA7F68CC8DF39DFBDFC /* SealedKeyCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D218BBDBAB8CA89AA1DF5D3 /* SealedKeyCrypto.swift */; };
 		3A8DE6258F370323A679F285 /* DriveAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4BF259AF06C4C78A55DFD81 /* DriveAPIClient.swift */; };
 		3BD6B2A2583353EF5D435FE8 /* FilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C03256BD9495BF647E1D621E /* FilesView.swift */; };
@@ -61,6 +62,8 @@
 		3FA42CC9FBEB78AFF32A5F7A /* NeutrinoCore in Frameworks */ = {isa = PBXBuildFile; productRef = 80C07962ED58186477C76CCB /* NeutrinoCore */; };
 		43124650E742EFF3B315C1D5 /* IncomingDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C8A71220EBAE89D8C5CF054 /* IncomingDocument.swift */; };
 		432A8D3417DE308C4C179878 /* ShareUploadCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F374ECD6F62965B1D404D98A /* ShareUploadCoordinator.swift */; };
+		43E2B5B812A129E3AA2D2AE5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DEF9C4DFA04540BF147B5C91 /* PrivacyInfo.xcprivacy */; };
+		46D064C57F19A248C216551E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DB283557A2CEA89113E4779D /* PrivacyInfo.xcprivacy */; };
 		47335AA514E3DF49C3867543 /* KeychainServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1869BDB3871713930D9FC0 /* KeychainServiceTests.swift */; };
 		47C4A0597DF466BDF1F4B0CB /* FileProviderIdentifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 898ECC9ED926614156A2ACC7 /* FileProviderIdentifier.swift */; };
 		48CC24AF85BA1E18FA66A8D3 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F98AAC9AEF267C276800A5AA /* SettingsView.swift */; };
@@ -100,6 +103,7 @@
 		6E8DF5EFFB894C828257E7C2 /* DeepLinkRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C7474ED19040AE6B6E20DFC /* DeepLinkRouter.swift */; };
 		6EFB563F290D4A702AA029F9 /* NeutrinoDrivePhotoUpload.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = BFDB14146C5C34E0D1CEB676 /* NeutrinoDrivePhotoUpload.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		71628740A2133116DD9C6CFB /* QuotaService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C346B842F6CCF727D2F047C7 /* QuotaService.swift */; };
+		71A51F65182AD56865F3C71F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 72355F12B0EA0169FFDD1B18 /* PrivacyInfo.xcprivacy */; };
 		732E5A041BB41ACE095EB16A /* BackgroundTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9839D82A96C528D359452A8C /* BackgroundTransferService.swift */; };
 		73321F78A8EA7D9B8083B250 /* ZipArchiveReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4267D5DEAE525A1A28601E4 /* ZipArchiveReader.swift */; };
 		73594E9C32767E462481C066 /* BackgroundTransferServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3848E2E1A8F52106B1ECEB94 /* BackgroundTransferServiceTests.swift */; };
@@ -274,6 +278,7 @@
 		0301CD0E84F6266AB019F264 /* neutrino_shared_ios */ = {isa = PBXFileReference; lastKnownFileType = folder; name = neutrino_shared_ios; path = ../neutrino_shared_ios; sourceTree = SOURCE_ROOT; };
 		06934885FCF8AEA048000F6B /* ThumbnailGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailGeneratorTests.swift; sourceTree = "<group>"; };
 		072824F102F915B214F121E6 /* DocumentWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentWindow.swift; sourceTree = "<group>"; };
+		09F74EC27D90FC0FB44A17B8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		0A2AC7356BF9B7E818BEDE8A /* NeutrinoDriveFileProvider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NeutrinoDriveFileProvider.entitlements; sourceTree = "<group>"; };
 		0BC10848134DEC435F1F7763 /* SealedKeyCryptoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedKeyCryptoTests.swift; sourceTree = "<group>"; };
 		0C7474ED19040AE6B6E20DFC /* DeepLinkRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkRouter.swift; sourceTree = "<group>"; };
@@ -346,6 +351,7 @@
 		6E9DB7865AEED70BD34195A9 /* KeyImportServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyImportServiceTests.swift; sourceTree = "<group>"; };
 		70A49B80E184DD242C3F71F4 /* RenameSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenameSheet.swift; sourceTree = "<group>"; };
 		72017104DD0D5C5768581832 /* SecretStreamCryptoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretStreamCryptoTests.swift; sourceTree = "<group>"; };
+		72355F12B0EA0169FFDD1B18 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		76C002A8DF5AE4FA1A72B511 /* ZipViewerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipViewerView.swift; sourceTree = "<group>"; };
 		79A7A0E78EC06A9490BA2757 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7D431C1F85FA52F2C0BE92A9 /* PhotoSyncHandoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSyncHandoffTests.swift; sourceTree = "<group>"; };
@@ -404,8 +410,10 @@
 		D488D7E1B2D42AF383C254B7 /* PhotoUploadExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoUploadExtension.swift; sourceTree = "<group>"; };
 		D4BF259AF06C4C78A55DFD81 /* DriveAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveAPIClient.swift; sourceTree = "<group>"; };
 		D70235A500829AC210ADCE9B /* SpotlightIndexService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightIndexService.swift; sourceTree = "<group>"; };
+		DB283557A2CEA89113E4779D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		DBE23F1CD0975DE670E808B9 /* PickedMediaLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickedMediaLoader.swift; sourceTree = "<group>"; };
 		DC81812A792AB4ED231880D0 /* PhotoDateRepair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoDateRepair.swift; sourceTree = "<group>"; };
+		DEF9C4DFA04540BF147B5C91 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E057910348FA5DD56CAF3BA2 /* UploadServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadServiceTests.swift; sourceTree = "<group>"; };
 		E3985D05C9C065C11E2FAFB0 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E3F30B4EB5FE97F8A20440F5 /* LivePhotoMotionBackfill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoMotionBackfill.swift; sourceTree = "<group>"; };
@@ -520,6 +528,7 @@
 				5BD5E2B80EABE8729C6CD36D /* Info.plist */,
 				BC62700E5B23F87ED36A13B3 /* NeutrinoDrivePhotoUpload.entitlements */,
 				D488D7E1B2D42AF383C254B7 /* PhotoUploadExtension.swift */,
+				72355F12B0EA0169FFDD1B18 /* PrivacyInfo.xcprivacy */,
 			);
 			path = NeutrinoDrivePhotoUpload;
 			sourceTree = "<group>";
@@ -529,6 +538,7 @@
 			children = (
 				B3D07A84E1BF11CE2C7A187A /* Info.plist */,
 				E8623DF607611C4B918D550F /* NeutrinoDriveShare.entitlements */,
+				09F74EC27D90FC0FB44A17B8 /* PrivacyInfo.xcprivacy */,
 				2D5320FC68012C09A76FD3F8 /* ShareViewController.swift */,
 			);
 			path = NeutrinoDriveShare;
@@ -542,6 +552,7 @@
 				11242259008914C1DEF27482 /* Info.plist */,
 				11221E126AD26096B14DEDC6 /* NeutrinoDrive.entitlements */,
 				25F1F0EE30A126A464CB4744 /* NeutrinoDriveApp.swift */,
+				DEF9C4DFA04540BF147B5C91 /* PrivacyInfo.xcprivacy */,
 				BF02C80BD02B64A102980F4B /* Config */,
 				037AA12A41356A285885CB8E /* FileProvider */,
 				09139D2596E3C0F999C1200E /* Models */,
@@ -727,6 +738,7 @@
 				86F9949E8CCD2C55A6A07E6F /* FileProviderExtension.swift */,
 				ED37FEF7C8C1BF1D0215CF6D /* Info.plist */,
 				0A2AC7356BF9B7E818BEDE8A /* NeutrinoDriveFileProvider.entitlements */,
+				DB283557A2CEA89113E4779D /* PrivacyInfo.xcprivacy */,
 			);
 			path = NeutrinoDriveFileProvider;
 			sourceTree = "<group>";
@@ -751,6 +763,7 @@
 			buildConfigurationList = F9B20F0421C63C7C7C746001 /* Build configuration list for PBXNativeTarget "NeutrinoDrivePhotoUpload" */;
 			buildPhases = (
 				AB30BC4D5AD6B22CCF2C2132 /* Sources */,
+				9ECF6015D624157B5BDA7508 /* Resources */,
 				D7691C0C07097E4C3A4D6186 /* Frameworks */,
 			);
 			buildRules = (
@@ -821,6 +834,7 @@
 			buildConfigurationList = 4D2789D317952ADA24ECC499 /* Build configuration list for PBXNativeTarget "NeutrinoDriveFileProvider" */;
 			buildPhases = (
 				EBC068C8B4DB3FD3F6634584 /* Sources */,
+				BEE6B69C6054042CCD3643C4 /* Resources */,
 				AB2047AC5BB3DCC171C8F104 /* Frameworks */,
 			);
 			buildRules = (
@@ -843,6 +857,7 @@
 			buildConfigurationList = B6DE2EEC2FB5D21538A0DCFB /* Build configuration list for PBXNativeTarget "NeutrinoDriveShare" */;
 			buildPhases = (
 				0D25B3852B7F0CF516848EB1 /* Sources */,
+				06E57A6E68F8AE751C6FB2AA /* Resources */,
 				0C85438B56AEC1F17E8BDEFE /* Frameworks */,
 			);
 			buildRules = (
@@ -919,6 +934,31 @@
 			buildActionMask = 2147483647;
 			files = (
 				B3EC28701836603C11A801C5 /* Assets.xcassets in Resources */,
+				43E2B5B812A129E3AA2D2AE5 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		06E57A6E68F8AE751C6FB2AA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				350B12A5D68C190E670E481E /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9ECF6015D624157B5BDA7508 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				71A51F65182AD56865F3C71F /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BEE6B69C6054042CCD3643C4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				46D064C57F19A248C216551E /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
