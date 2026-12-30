@@ -42,8 +42,7 @@ enum PhotoSyncKeys {
     /// The last completed "Add Live Photo Motion" pass, as JSON.
     static let lastMotionBackfill = "photoSync.lastMotionBackfill"
     /// Whether photo-sync uploads are also registered with the Neutrino Photos library (#45).
-    /// Off by default: a user who also runs Neutrino Photos' own backup would otherwise get every
-    /// photo twice.
+    /// Off by default: somebody who backs up to Drive may not want their photos listed there.
     static let showInNeutrinoPhotos = "photoSync.showInNeutrinoPhotos"
     /// The last completed "Add Earlier Photos" pass, as JSON.
     static let lastPhotosRegistration = "photoSync.lastPhotosRegistration"
@@ -224,6 +223,17 @@ enum PhotoSyncRules {
             return (400..<500).contains(code)
         }
         return false
+    }
+
+    /// What to do about a photo that was looked for on the server: nothing to send if it's there,
+    /// a failure to retry later if the server didn't say, and nil, to upload it, if it isn't.
+    static func submission(finding find: () async throws -> UploadResult?) async -> PhotoUploadSubmission? {
+        do {
+            guard let found = try await find() else { return nil }
+            return { found }
+        } catch {
+            return { throw error }
+        }
     }
 
     /// The dates and provenance a photo's Drive file should carry: when the picture was taken,

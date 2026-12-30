@@ -228,8 +228,8 @@ struct PhotoSyncSettingsView: View {
             Text("Neutrino Photos")
         } footer: {
             Text("Also list backed-up photos in Neutrino Photos, on the web and on your devices, "
-                 + "with Live Photos playing as Live Photos. Neutrino Photos can back up this "
-                 + "library itself: use one or the other, not both, or each photo is stored twice. "
+                 + "with Live Photos playing as Live Photos. If automatic backup is on "
+                 + "in Neutrino Photos too, each new photo is still uploaded only once. "
                  + "Add Earlier Photos takes in what was backed up before you turned this on.")
         }
     }

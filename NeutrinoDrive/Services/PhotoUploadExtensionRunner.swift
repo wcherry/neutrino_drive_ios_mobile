@@ -188,7 +188,9 @@ final class PhotoUploadExtensionRunner {
             return { try await uploader.submit(prepared) }
         }
         earlierUploadCollector = { uploadID in
-            guard await uploader.hasEarlierUpload(uploadID: uploadID) else { return nil }
+            guard await uploader.hasEarlierUpload(uploadID: uploadID) else {
+                return await PhotoSyncRules.submission { try await uploader.uploadedElsewhere(uploadID: uploadID) }
+            }
             return {
                 guard let result = try await uploader.earlierUpload(uploadID: uploadID) else {
                     throw EarlierUploadVanished()
@@ -425,7 +427,7 @@ final class PhotoUploadExtensionRunner {
         switch outcome {
         case .success(let result):
             // Registered with Neutrino Photos by the app, which has the API client (#45).
-            let register = PhotoSyncKeys.showsInNeutrinoPhotos(defaults)
+            let register = PhotoSyncKeys.showsInNeutrinoPhotos(defaults) && !result.isTrashed
             queueStore.update { $0.markCompleted(id: entry.id, fileID: result.id, registerInPhotos: register) }
             defaults.set(now(), forKey: PhotoSyncKeys.lastSuccessfulSync)
             current.completed += 1
