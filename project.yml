@@ -20,6 +20,9 @@ targets:
   NeutrinoDrive:
     type: application
     platform: iOS
+    scheme:
+      testTargets:
+        - NeutrinoDriveTests
     sources:
       - path: NeutrinoDrive
     dependencies:
@@ -378,3 +381,24 @@ targets:
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_STRICT_CONCURRENCY: minimal
+
+  # The system's accessibility checks over the real app. The screens behind sign-in need a server:
+  # TEST_RUNNER_AUDIT_SERVER=http://localhost:8080 xcodebuild test -scheme NeutrinoDriveAudit …
+  # It has its own scheme because it wants an app that isn't signed in, and can't follow the unit tests.
+  NeutrinoDriveAudit:
+    type: bundle.ui-testing
+    platform: iOS
+    scheme:
+      testTargets:
+        - NeutrinoDriveAudit
+    sources:
+      - path: NeutrinoDriveAudit
+    dependencies:
+      - target: NeutrinoDrive
+      - package: NeutrinoShared
+        product: NeutrinoAudit
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        GENERATE_INFOPLIST_FILE: YES

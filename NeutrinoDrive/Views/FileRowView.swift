@@ -1,4 +1,5 @@
 import SwiftUI
+import NeutrinoUI
 
 // MARK: - FileRowView
 
@@ -73,11 +74,11 @@ struct FileRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(item.name)
                 .font(.body)
-                .lineLimit(1)
+                .lineLimitUnlessLarge(1)
             Text(subtitleText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimitUnlessLarge(1)
         }
     }
 
@@ -105,12 +106,6 @@ struct FileRowView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("In Trash")
-            }
-            if item.type == .folder {
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
             }
         }
     }

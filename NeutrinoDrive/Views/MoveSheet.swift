@@ -63,6 +63,10 @@ struct MoveSheet: View {
                     .onTapGesture {
                         selectedParentID = nil
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Root")
+                    .accessibilityAddTraits(selectedParentID == nil ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { selectedParentID = nil }
                 }
 
                 Section("Folders") {
@@ -81,6 +85,10 @@ struct MoveSheet: View {
                         .onTapGesture {
                             selectedParentID = folder.id
                         }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(folder.name)
+                        .accessibilityAddTraits(selectedParentID == folder.id ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { selectedParentID = folder.id }
                     }
                 }
             }

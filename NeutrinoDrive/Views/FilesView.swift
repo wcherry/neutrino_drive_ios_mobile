@@ -48,8 +48,8 @@ struct FilesView: View {
                             Text(section.rawValue).tag(section)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 320)
+                    // Not segments: five of them don't fit a phone, and were cut to "Sta…" and "Sha…".
+                    .pickerStyle(.menu)
                 }
             }
     }
@@ -69,6 +69,7 @@ struct FilesView: View {
                     .onTapGesture {
                         selectedSection = section
                     }
+                    .accessibilityAddTraits(selectedSection == section ? [.isButton, .isSelected] : .isButton)
             }
             .navigationTitle("Files")
         } detail: {
