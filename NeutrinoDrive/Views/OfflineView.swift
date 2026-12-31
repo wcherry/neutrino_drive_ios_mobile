@@ -1,4 +1,5 @@
 import SwiftUI
+import NeutrinoUI
 import QuickLook
 
 // MARK: - OfflineView
@@ -21,7 +22,7 @@ struct OfflineView: View {
     var body: some View {
         Group {
             if offlineService.offlineFiles.isEmpty {
-                emptyStateView
+                CenteredScrollView { emptyStateView }
             } else {
                 fileList
             }
@@ -78,6 +79,7 @@ struct OfflineView: View {
             Spacer()
             Image(systemName: "arrow.down.circle")
                 .font(.system(size: 60))
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
             Text("No Offline Files")
                 .font(.title2)

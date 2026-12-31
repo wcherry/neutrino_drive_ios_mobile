@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import NeutrinoUI
 
 // MARK: - ZipArchiveDocument
 
@@ -134,6 +135,7 @@ struct ZipViewerView: View {
             VStack(spacing: 16) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 48))
+                    .accessibilityHidden(true)
                     .foregroundStyle(.secondary)
                 Text(message)
                     .foregroundStyle(.secondary)
@@ -213,10 +215,10 @@ private struct ZipNodeRow: View {
             Image(systemName: iconName)
                 .font(.title3)
                 .foregroundStyle(node.isDirectory ? Color.accentColor : Color.secondary)
-                .frame(width: 28)
+                .frame(minWidth: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(node.name)
-                    .lineLimit(1)
+                    .lineLimitUnlessLarge(1)
                     .truncationMode(.middle)
                 Text(subtitle)
                     .font(.caption)

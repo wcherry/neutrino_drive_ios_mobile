@@ -1,4 +1,5 @@
 import SwiftUI
+import NeutrinoUI
 import QuickLook
 import NeutrinoCore
 import NeutrinoAuth
@@ -95,7 +96,7 @@ struct FileBrowserView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if searchService.results.isEmpty {
-                    searchEmptyStateView
+                    CenteredScrollView { searchEmptyStateView }
                 } else {
                     searchResultsList
                 }
@@ -103,7 +104,7 @@ struct FileBrowserView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if currentItems.isEmpty {
-                emptyStateView
+                CenteredScrollView { emptyStateView }
             } else {
                 fileList
             }
@@ -280,6 +281,7 @@ struct FileBrowserView: View {
             Spacer()
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 60))
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
             Text("No Results")
                 .font(.title2)
@@ -756,6 +758,7 @@ struct FileBrowserView: View {
             Spacer()
             Image(systemName: emptyStateIcon)
                 .font(.system(size: 60))
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
             Text(emptyStateTitle)
                 .font(.title2)

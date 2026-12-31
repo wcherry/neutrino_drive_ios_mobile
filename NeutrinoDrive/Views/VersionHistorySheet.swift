@@ -1,4 +1,5 @@
 import SwiftUI
+import NeutrinoUI
 import NeutrinoAuth
 
 // MARK: - VersionHistorySheet
@@ -36,7 +37,7 @@ struct VersionHistorySheet: View {
                 if versionService.isLoading && versionService.versions.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if versionService.versions.isEmpty {
-                    emptyState
+                    CenteredScrollView { emptyState }
                 } else {
                     versionList
                 }
@@ -105,6 +106,7 @@ struct VersionHistorySheet: View {
                         Image(systemName: "bookmark.fill")
                             .font(.caption2)
                             .foregroundStyle(.tint)
+                            .accessibilityLabel("Named version")
                     }
                 }
                 Text(version.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -121,6 +123,9 @@ struct VersionHistorySheet: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { view(version) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { view(version) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button {
                 pendingRestore = version
@@ -148,6 +153,7 @@ struct VersionHistorySheet: View {
             Spacer()
             Image(systemName: "clock.arrow.circlepath")
                 .font(.system(size: 60))
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
             Text("No Previous Versions")
                 .font(.title2)

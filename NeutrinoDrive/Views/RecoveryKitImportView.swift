@@ -38,6 +38,7 @@ struct RecoveryKitImportView: View {
 
                 Section("Recovery Kit") {
                     TextEditor(text: $kitText)
+                        .accessibilityLabel("Recovery kit")
                         .frame(minHeight: 140)
                         .font(.system(.body, design: .monospaced))
                         // No autocapitalisation modifier: `RecoveryKit.normalize` upper-cases and
