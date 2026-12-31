@@ -331,8 +331,9 @@ final class PhotoSyncService: NSObject, ObservableObject {
             }
         }
         earlierUploadCollector = { [weak uploadService] uploadID in
-            guard let uploadService, await uploadService.hasEarlierUpload(uploadID: uploadID) else {
-                return nil
+            guard let uploadService else { return nil }
+            guard await uploadService.hasEarlierUpload(uploadID: uploadID) else {
+                return await PhotoSyncRules.submission { try await uploadService.uploadedElsewhere(uploadID: uploadID) }
             }
             return { [weak uploadService] in
                 guard let uploadService,
@@ -453,8 +454,7 @@ final class PhotoSyncService: NSObject, ObservableObject {
     }
 
     /// Whether uploads are also registered with the Neutrino Photos library (#45). Off by
-    /// default, because Neutrino Photos can back up the library itself, and running both would
-    /// store every photo twice. Turning it on applies to uploads from then on; "Add Earlier
+    /// default. Turning it on applies to uploads from then on; "Add Earlier
     /// Photos" takes in the rest. Turning it off stops waiting registrations, and leaves photos
     /// already in Neutrino Photos where they are.
     var showInNeutrinoPhotos: Bool {
@@ -1257,7 +1257,7 @@ final class PhotoSyncService: NSObject, ObservableObject {
     }
 
     private func recordSuccess(of entry: PhotoSyncQueue.Entry, _ result: UploadResult) async {
-        let register = showInNeutrinoPhotos
+        let register = showInNeutrinoPhotos && !result.isTrashed
         mutateQueue { $0.markCompleted(id: entry.id, fileID: result.id, registerInPhotos: register) }
         lastSyncedAt = Date()
         defaults.set(lastSyncedAt, forKey: Keys.lastSuccessfulSync)

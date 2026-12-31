@@ -77,6 +77,39 @@ final class E2EEUploaderTests: XCTestCase {
         return PendingUploadKeyStore(fileURL: url)
     }
 
+    // MARK: - Photos that are uploaded already (neutrino_photos_ios_mobile#36)
+
+    func test_aPhotoSyncedByNeutrinoPhotosIsFoundBeforeItIsSent() async throws {
+        seedKeysAndToken()
+        let sut = makeSUT()
+        var answer = (200, #"{"files":[{"importSource":"photo-sync:a","fileId":"f1","trashed":true}]}"#)
+        MockURLProtocol.requestHandler = { request in
+            XCTAssertEqual(request.url?.path, "/api/v1/drive/imported-files/find")
+            return (okResponse(request, status: answer.0), Data(answer.1.utf8))
+        }
+
+        let found = try await sut.uploadedElsewhere(uploadID: "photo-sync:a")
+        XCTAssertEqual(found?.id, "f1")
+        XCTAssertEqual(found?.isTrashed, true)
+        XCTAssertEqual(found?.importSource, "photo-sync:a")
+        let body = try JSONSerialization.jsonObject(with: XCTUnwrap(MockURLProtocol.lastRequestBody)) as? [String: [String]]
+        XCTAssertEqual(body, ["importSources": ["photo-sync:a"]])
+
+        // Not there, or a server too old to be asked: it is uploaded.
+        for (status, json) in [(200, #"{"files":[]}"#), (404, "")] {
+            answer = (status, json)
+            let submission = await PhotoSyncRules.submission { try await sut.uploadedElsewhere(uploadID: "photo-sync:a") }
+            XCTAssertNil(submission)
+        }
+        // No answer: tried again later, rather than sent and perhaps doubled.
+        answer = (500, "")
+        let submission = await PhotoSyncRules.submission { try await sut.uploadedElsewhere(uploadID: "photo-sync:a") }
+        do {
+            _ = try await XCTUnwrap(submission)()
+            XCTFail("expected a failure")
+        } catch UploadError.serverError(statusCode: 500) {}
+    }
+
     // MARK: - Multipart body shape
     //
     // The server contract is positional and stringly-typed, so these assertions are the only

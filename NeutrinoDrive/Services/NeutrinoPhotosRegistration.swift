@@ -7,8 +7,8 @@ import os.log
 // Registering photo-sync uploads with the Neutrino Photos library (#45), so a library backed up
 // by Drive shows up in Neutrino Photos on the web and on iOS.
 //
-// Opt-in ("Show in Neutrino Photos", off by default): someone also running Neutrino Photos' own
-// backup would otherwise get every photo twice. Ledger-driven: an upload that completes with the
+// Opt-in ("Show in Neutrino Photos", off by default). Running Neutrino Photos' own backup as
+// well is fine: each app asks the server for a photo before sending it. Ledger-driven: an upload that completes with the
 // setting on is marked waiting, by whichever process uploaded it, and the app registers what is
 // waiting at the end of each drain — so the Photos extension's uploads are registered too.
 //

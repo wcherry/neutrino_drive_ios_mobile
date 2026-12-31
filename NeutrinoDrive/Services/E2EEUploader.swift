@@ -48,6 +48,8 @@ struct UploadResult {
     /// nothing, and the caller then sends the follow-up requests those fields replaced.
     /// Declared last with a default so the memberwise initialiser stays source-compatible.
     var importSource: String? = nil
+    /// Thrown away since. Only for a photo that was uploaded elsewhere.
+    var isTrashed = false
 }
 
 // MARK: - DriveImportMetadata
@@ -291,6 +293,47 @@ struct E2EEUploader {
             return true
         }
         return false
+    }
+
+    /// The photo filed under `uploadID`, if Neutrino Photos has uploaded it from this device, or
+    /// this app has and lost track of it. Photo sync asks before sending one, so that running both
+    /// apps' backups still uploads each photo once (neutrino_photos_ios_mobile#36).
+    ///
+    /// Throws when it can't tell, as sending it anyway might make a second copy.
+    func uploadedElsewhere(uploadID: String) async throws -> UploadResult? {
+        struct Body: Encodable { let importSources: [String] }
+        struct Answer: Decodable {
+            struct File: Decodable { let fileId: String; let trashed: Bool }
+            let files: [File]
+        }
+        guard let token = SharedStorage.accessToken() else { throw UploadError.notAuthenticated }
+        guard let url = URL(string: baseURL + "/api/v1/drive/imported-files/find") else {
+            throw UploadError.serverError(statusCode: 0)
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONEncoder().encode(Body(importSources: [uploadID]))
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await transferService.data(for: req)
+        } catch {
+            throw UploadError.networkError(underlying: error)
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { return nil }   // A server from before it could be asked.
+        guard (200...299).contains(status) else { throw UploadError.serverError(statusCode: status) }
+        do {
+            return try JSONDecoder().decode(Answer.self, from: data).files.first.map {
+                UploadResult(id: $0.fileId, name: "", folderId: nil, sizeBytes: 0, mimeType: "",
+                             updatedAt: Date(), importSource: uploadID, isTrashed: $0.trashed)
+            }
+        } catch {
+            throw UploadError.decodingError(underlying: error)
+        }
     }
 
     /// Step 0 — finishes an upload a previous attempt left half-committed, or returns `nil`.

@@ -175,6 +175,11 @@ final class UploadService: ObservableObject {
         return result
     }
 
+    /// See ``E2EEUploader/uploadedElsewhere(uploadID:)``.
+    func uploadedElsewhere(uploadID: String) async throws -> UploadResult? {
+        try await uploader.uploadedElsewhere(uploadID: uploadID)
+    }
+
     // MARK: - Reconciliation
 
     /// Finishes any upload whose ciphertext committed but whose sealed key never did.
