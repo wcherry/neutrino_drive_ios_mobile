@@ -245,10 +245,16 @@ final class E2EEUploaderTests: XCTestCase {
         _ = try await makeSUT().upload(data: makeTestPNG(width: 900, height: 600),
                                        fileName: "holiday.png", mimeType: "image/png",
                                        parentFolderID: nil,
-                                       thumbnailBase64: "CALLER-SUPPLIED-COVER")
+                                       thumbnailBase64: Data("caller's cover".utf8).base64EncodedString())
 
         let body = String(decoding: try XCTUnwrap(uploadBody), as: UTF8.self)
-        XCTAssertTrue(body.contains("CALLER-SUPPLIED-COVER"))
+        let field = try XCTUnwrap(body.components(separatedBy: "name=\"thumbnail_b64\"\r\n\r\n").last?
+            .components(separatedBy: "\r\n").first)
+        let sent = try XCTUnwrap(Data(base64Encoded: field))
+        // Sealed with the file's key (neutrino#383), which adds the same number of bytes to any cover.
+        XCTAssertTrue(SealedThumbnail.isSealed(sent))
+        let overhead = try SealedThumbnail.seal(Data(), dek: DriveFileCrypto.newDEK()).count
+        XCTAssertEqual(sent.count - overhead, "caller's cover".utf8.count)
     }
 
     func test_upload_sendsACoverThumbnail_forAVideoUpload() async throws {
