@@ -536,6 +536,9 @@ struct E2EEUploader {
             createdAt: lostTheOriginalKey ? Date() : (resumed?.createdAt ?? Date())
         ))
 
+        let sealedThumbnail = try coverThumbnail.flatMap { Data(base64Encoded: $0) }
+            .map { try SealedThumbnail.seal($0, dek: dek).base64EncodedString() }
+
         // MARK: Step 5 — the multipart body: folder_id?, encrypted_metadata, thumbnail_b64?,
         // encrypted_file_key + key_version, created_at?/updated_at?/import_source?, file blob
         //
@@ -553,7 +556,7 @@ struct E2EEUploader {
             mimeType: plainMimeType,
             parentFolderID: parentFolderID,
             encryptedMetadata: encryptedMetadata,
-            thumbnailBase64: coverThumbnail,
+            thumbnailBase64: sealedThumbnail,
             sealedFileKey: (encryptedFileKey, keyVersion),
             importMetadata: importMetadata,
             boundary: boundary
@@ -960,9 +963,8 @@ struct E2EEUploader {
             append(crlf)
         }
 
-        // thumbnail_b64 (optional) — the cover image, in the clear. Plaintext by design and by
-        // precedent: the web client posts the same field unencrypted, and the server has to be
-        // able to serve the tile to a browser that has not yet unlocked a key.
+        // thumbnail_b64 (optional) — the cover image, sealed with the file's own key
+        // (`agent_docs/sealed-thumbnails.md` in neutrino).
         if let thumbnailBase64 {
             append("\(dash)\(boundary)\(crlf)")
             append("Content-Disposition: form-data; name=\"thumbnail_b64\"\(crlf)")
